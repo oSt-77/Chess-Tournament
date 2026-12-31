@@ -21,7 +21,6 @@ async function cloud(tid, key) {
   const F = await firebase(), base = `t/${tid}`, R = p => F.ref(F.db, p ? `${base}/${p}` : base);
   let pending = 0, statusCb = () => {};
   const track = p => { pending++; statusCb(); return p.finally(() => { pending--; statusCb(); }); };
-  F.onValue(F.ref(F.db, ".info/connected"), s => { api.online = !!s.val(); statusCb(); });
   const api = {
     mode: "cloud", uid: F.uid, online: false,
     get pending() { return pending; },
@@ -35,6 +34,8 @@ async function cloud(tid, key) {
     async rotate(keys) { await F.set(R("secret"), keys); await F.set(R(`members/${F.uid}`), keys.owner); },
     async secret() { return (await F.get(R("secret"))).val(); }
   };
+  // connection status (registered after api exists: Firebase can answer right away)
+  F.onValue(F.ref(F.db, ".info/connected"), s => { api.online = !!s.val(); statusCb(); });
   return api;
 }
 
