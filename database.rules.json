@@ -1,0 +1,53 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "t": {
+      "$tid": {
+        "secret": {
+          ".read": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === data.child('owner').val()",
+          ".write": "auth != null && (!data.exists() || (root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === data.child('owner').val()))",
+          ".validate": "newData.child('owner').isString() && newData.child('owner').val().length >= 16 && newData.child('arb').isString() && newData.child('arb').val().length >= 16 && newData.child('tv').isString() && newData.child('tv').val().length >= 16"
+        },
+        "members": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && root.child('t').child($tid).child('secret').exists() && (newData.val() === root.child('t').child($tid).child('secret').child('owner').val() || newData.val() === root.child('t').child($tid).child('secret').child('arb').val() || newData.val() === root.child('t').child($tid).child('secret').child('tv').val())"
+          }
+        },
+        "created": {
+          ".read": false,
+          ".write": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val()"
+        },
+        "state": {
+          ".read": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && (root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val() || root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('arb').val() || root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('tv').val())",
+          ".write": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val()"
+        },
+        "tv": {
+          ".read": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && (root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val() || root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('arb').val() || root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('tv').val())",
+          ".write": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val()"
+        },
+        "results": {
+          ".read": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && (root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val() || root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('arb').val() || root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('tv').val())",
+          ".write": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val()",
+          "$round": {
+            "$board": {
+              ".write": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('arb').val()",
+              ".validate": "newData.hasChildren(['r', 'at']) && newData.child('r').isString() && newData.child('r').val().matches(/^[WBD]?$/) && newData.child('at').isNumber() && (!newData.child('by').exists() || (newData.child('by').isString() && newData.child('by').val().length < 40))"
+            }
+          }
+        },
+        "pub": {
+          ".read": true,
+          ".write": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val()"
+        },
+        "pubv": {
+          ".read": true,
+          ".write": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === root.child('t').child($tid).child('secret').child('owner').val()",
+          ".validate": "newData.isNumber()"
+        }
+      }
+    }
+  }
+}

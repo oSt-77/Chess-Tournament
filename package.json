@@ -1,0 +1,7 @@
+{
+  "name": "chess-tournament",
+  "private": true,
+  "type": "module",
+  "description": "Swiss chess tournament app (static PWA). No build step.",
+  "scripts": { "test": "node tests/simulate.js" }
+}
