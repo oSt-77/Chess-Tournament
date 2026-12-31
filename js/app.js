@@ -35,7 +35,7 @@ async function main() {
   doc = doc || newDoc(tid);
   const { startDirector, current } = await import("./director.js");
   getCurrent = current;
-  startDirector({ doc, sync, me: localStorage.getItem("ct_name") || "Director", base });
+  startDirector({ doc, sync, me: "Director", base });
   // keep the home list's name up to date
   setInterval(() => { const c = current(); const L2 = my(), x = L2.find(y => y.tid === tid); if (x && c.doc && x.name !== c.doc.setup.name) { x.name = c.doc.setup.name; saveMy(L2); } }, 5000);
 }

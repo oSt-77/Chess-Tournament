@@ -1,5 +1,5 @@
 // Offline support. Change VERSION on every update; the app then offers "Update ready" instead of switching mid-event.
-const VERSION = "ct-1.0.2";
+const VERSION = "ct-1.0.3";
 const FILES = ["./", "index.html", "css/app.css", "manifest.webmanifest", "firebase-config.js",
   "js/app.js", "js/director.js", "js/views.js", "js/tv.js", "js/engine.js", "js/model.js", "js/sync.js", "js/ui.js", "js/parse.js", "js/failsafe.js",
   "vendor/qrcode.js", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
