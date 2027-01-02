@@ -45,6 +45,7 @@ function coach(m, a, b, r, had, now, s, drop, top) {
   const p = []; if (a.mate != null && a.mate > 0) p.push(a.mate === 1 ? `You had checkmate right here with ${r.best}.` : `You had a forced mate in ${a.mate}, starting with ${r.best}.`);
   else if (b.mate != null && b.mate > 0) p.push(`This lets them force mate in ${b.mate}.`);
   else if (now[0] - (m.captured ? VAL[m.captured] : 0) >= 2 && now[1]) { const q = x.get(now[1]); p.push(`This leaves your ${NAME[q.type]} on ${now[1]} to be taken.`); }
+  else if (b.L[0]) { const d = new Chess(b.fen), z = mv(d, b.L[0].uci), f = forks(d, z); if (f.length > 1) p.push(`This allows ${z.san}, attacking ${list(f)} at once.`); }
   if (!p.length || a.mate == null) { if (a.mate == null || a.mate <= 0) { if (F.length > 1) p.push(`${r.best} would attack ${list(F)} at once.`); else if (t.captured && swing(new Chess(a.fen), t.to) >= 1) p.push(`${r.best} would win ${t.captured === "p" ? "a pawn" : "the " + NAME[t.captured]}.`); else p.push(`${r.best} was better.`); } }
   return p.join(" ");
 }

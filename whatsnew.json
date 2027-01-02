@@ -1,9 +1,9 @@
 {
- "version": "1.8.0",
+ "version": "1.9.0",
  "notes": [
-  "TVs update themselves now, and your phone shows which TV is connected, by name",
-  "On the TV: press OK for full screen, no more video pop-up, and it reconnects by itself",
-  "TV remote is shorter, with the things you use most at the top",
-  "Tap a page in the print preview to see it full screen. Score charts use names"
+  "New Classes area: students, attendance, points, 16 lessons, puzzle sheets, parent reports and invoices",
+  "New Play area: rated puzzles, bots, openings, endings and a game review coach",
+  "Lessons on a TV: open Classes, tap TV, and type the code from the TV",
+  "Your tournaments work the same as before"
  ]
 }

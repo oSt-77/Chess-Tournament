@@ -43,3 +43,9 @@ This repository is public: never put real names, rosters or control links in it.
 ## Offline
 
 `js/sync.js` starts without internet and keeps results and new tournaments in the device's storage until they are sent. `tests/offline.py` checks this with a stand-in for Firebase (`tests/fake`).
+
+## Classes and Play
+
+- `classes/`: school classes and private lessons. Student data never leaves the device. See `classes/README.md`.
+- `play/`: puzzles, bots, openings, endings and game review with Stockfish (GPL v3, in `vendor/stockfish/`, unmodified).
+- Opening names come from github.com/lichess-org/chess-openings (public domain).

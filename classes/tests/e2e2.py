@@ -40,7 +40,8 @@ async def main():
         for n,v in(("North Pretend","12"),("South Pretend","6")): await g.click("#ps"); await g.fill("#p1",n); await g.click("#pok"); await g.locator("[data-n]").last.fill(v); await g.locator("[data-n]").last.press("Tab")
         await g.click("#pg"); t=await txt(); ok("12 students: 3 trophies" in t.replace("\n"," ") and "6 students: 2 trophies" in t.replace("\n"," "),"prizes split"); await g.screenshot(path=T+"/c7.png",full_page=True); await g.click("[data-pm='0|0|1']"); ok("1 too many" in await txt(),"shows when a split is over"); await g.click("#homeb")
         # blank slips
-        async with g.expect_download() as d: await g.click("#slip")
+        await g.click("#slip")
+        async with g.expect_download() as d: await g.click("#mbtns [data-i='0']")
         await (await d.value).save_as(T+"/slips.pdf"); os.system(f"cd {T}; pdftoppm -r 60 -png slips.pdf slips")
         # private student
         await g.click("#priv"); await g.fill("#p1","Kai Pretend"); await g.click("#pok"); await g.wait_for_selector("text=Next lesson"); ok("Circle time" not in await txt(),"private lesson screen"); await g.fill("#nd","2030-01-02"); await g.click("#na"); ok("of 2" in await txt(g,"#status"),"lesson date added")

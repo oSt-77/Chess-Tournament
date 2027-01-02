@@ -12,7 +12,7 @@ button{font:inherit;font-weight:600;padding:1.3vh 2.6vh;border-radius:99vh;borde
 </style></head><body>
 <div id="pair"><div class="l"><img src="../icons/knight2-192.png" alt=""><h1>Connect this TV</h1><div id="code">·····</div>
 <ol><li>On your phone, open <b>Chess Cove</b> and your tournament</li><li>Tap <b>TV</b>, then <b>Connect a TV</b></li><li>Type this code</li></ol>
-<div><button id="full">Full screen: press OK</button><button id="last" hidden></button><button id="back">Back to the app</button></div><div id="note" role="status">Getting a code…</div></div>
+<div><button id="full">Full screen: press OK</button><button id="last" hidden></button><button id="lesson">Chess class lesson</button><button id="back">Back to the app</button></div><div id="note" role="status">Getting a code…</div></div>
 <div class="r"><div id="qr"></div><p>Or point your phone's camera here</p></div></div>
 <script src="../vendor/qrcode.js"></script>
 <script type="module">
@@ -21,7 +21,7 @@ import { keepAwake } from "../js/awake.js";
 const $ = id => document.getElementById(id), root = new URL("../", location.href).href, L = "ct_tvlast";
 keepAwake();
 const full = () => { const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) Promise.resolve(f.call(e)).catch(() => {}); };
-$("back").onclick = () => { location.href = root + "?home"; }; $("full").onclick = full; $("full").focus();
+$("lesson").onclick = () => { location.href = root + "classes/tv/"; }; $("back").onclick = () => { location.href = root + "?home"; }; $("full").onclick = full; $("full").focus();
 // OK (or a click) anywhere is enough, no matter what is highlighted
 addEventListener("keydown", e => { if ((e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) && document.activeElement === document.body) full(); });
 document.addEventListener("fullscreenchange", () => { $("full").hidden = !!document.fullscreenElement; });

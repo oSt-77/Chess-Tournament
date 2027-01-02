@@ -35,14 +35,52 @@ export async function scoreSheets({ school, rows, kids }) {
   return d.output("blob");
 }
 
-// the "Checkmates & Draws" sheet: page 1 keeps the coach's three columns, page 2 is a shorter one with circles
-export async function resultSlips() {
+// the "Checkmates & Draws" sheet, one page per student: "names" keeps the coach's three columns, "circle" has Won, Draw, Lost to circle
+export async function resultSlips(kind = "names") {
   const d = new (await loadPdf())({ unit: "pt", format: "letter", compress: true }), rook = await png(svg({ d4: "r" }, { gray: true, coords: false }).replace(/<rect[^>]*>/g, "").replace(/viewBox="[^"]*"/, 'viewBox="137 182 45 45"')), T = (t, x, y, s, b, c = 20, o = {}) => { d.setFont("helvetica", b ? "bold" : "normal"); d.setFontSize(s); d.setTextColor(c); d.text(safe(t), x, y, o); }, line = (x, y, w) => { d.setDrawColor(60); d.setLineWidth(.9); d.line(x, y, x + w, y); };
   const top = () => { [[36, 30], [530, 30], [36, 716], [530, 716]].forEach(([x, y]) => d.addImage(rook, "PNG", x, y, 46, 46, "rook", "FAST")); T("Checkmates & Draws", 306, 64, 30, 1, 20, { align: "center" }); T("Name", 60, 118, 13, 1); line(102, 120, 238); T("School", 364, 118, 13, 1); line(412, 120, 140); }, foot = () => { T("Wins", 128, 746, 13, 1); line(164, 748, 56); T("Draws", 240, 746, 13, 1); line(284, 748, 56); T("Points", 360, 746, 13, 1); line(406, 748, 56); };
-  const N = 10, y0 = 176, h = 53; top(); [["Player", 84], ["Opponent", 262], ["Winner", 430]].forEach(([t, x]) => T(t, x, 160, 13, 1)); for (let i = 0; i < N; i++) { const y = y0 + i * h + 32; T(i + 1, 70, y - 3, 12, 0, 110, { align: "right" }); line(84, y, 146); T("vs", 246, y - 3, 11, 0, 110, { align: "center" }); line(262, y, 146); line(430, y, 122); } foot();
-  d.addPage(); top(); [["I played against", 84], ["Circle one", 330], ["Points", 500]].forEach(([t, x]) => T(t, x, 160, 13, 1)); for (let i = 0; i < N; i++) { const y = y0 + i * h + 32; T(i + 1, 70, y - 3, 12, 0, 110, { align: "right" }); line(84, y, 220); [["Won", 346], ["Draw", 402], ["Lost", 458]].forEach(([t, x]) => T(t, x, y - 3, 14, 0, 40, { align: "center" })); line(500, y, 52); } foot();
+  const N = 10, y0 = 176, h = 53; top();
+  if (kind === "names") { [["Player", 84], ["Opponent", 262], ["Winner", 430]].forEach(([t, x]) => T(t, x, 160, 13, 1)); for (let i = 0; i < N; i++) { const y = y0 + i * h + 32; T(i + 1, 70, y - 3, 12, 0, 110, { align: "right" }); line(84, y, 146); T("vs", 246, y - 3, 11, 0, 110, { align: "center" }); line(262, y, 146); line(430, y, 122); } }
+  else { [["I played against", 84], ["Circle one", 330], ["Points", 500]].forEach(([t, x]) => T(t, x, 160, 13, 1)); for (let i = 0; i < N; i++) { const y = y0 + i * h + 32; T(i + 1, 70, y - 3, 12, 0, 110, { align: "right" }); line(84, y, 220); [["Won", 346], ["Draw", 402], ["Lost", 458]].forEach(([t, x]) => T(t, x, y - 3, 14, 0, 40, { align: "center" })); line(500, y, 52); } }
+  foot();
   return d.output("blob");
 }
+
+// ---------- letters to parents and invoices ----------
+const INK = 25, MUTE = 105, FELT = [31, 77, 58];
+async function pen() {
+  const d = new (await loadPdf())({ unit: "pt", format: "letter", compress: true }), knight = await png(svg({ d4: "N" }, { gray: true, coords: false }).replace(/<rect[^>]*>/g, "").replace(/viewBox="[^"]*"/, 'viewBox="137 182 45 45"')); let y = 0;
+  const K = { d, get y() { return y; }, set y(v) { y = v; }, font(s, b) { d.setFont("helvetica", b === "i" ? "italic" : b ? "bold" : "normal"); d.setFontSize(s); }, t(x, t, s = 11, b = 0, c = INK, o = {}) { K.font(s, b); Array.isArray(c) ? d.setTextColor(...c) : d.setTextColor(c); d.text(safe(t), x, y, o); },
+    w(x, t, w, s = 11, b = 0, c = INK, lh = 1.35) { K.font(s, b); for (const l of d.splitTextToSize(safe(t), w)) { K.room(s * lh); K.t(x, l, s, b, c); y += s * lh; } }, room(h, cb) { if (y + h > 748) { d.addPage(); y = 56; if (cb) cb(); } }, rule(c = 200) { d.setDrawColor(c); d.setLineWidth(.7); d.line(48, y, 564, y); },
+    top(title, sub, right) { d.addImage(knight, "PNG", 44, 34, 44, 44, "kn", "FAST"); y = 58; K.font(22, 1); let s = 22; while (s > 13 && d.getTextWidth(safe(title)) > (right ? 330 : 460)) d.setFontSize(--s); K.t(96, title, s, 1); if (right) K.t(564, right, 11, 0, MUTE, { align: "right" }); y = 75; K.t(96, sub, 11, 0, MUTE); y = 92; K.rule(120); y = 114; }, h(t) { K.room(50); y += 8; K.t(48, t, 13, 1, FELT); y += 17; } };
+  return K;
+}
+export async function outline(o) {
+  const K = await pen(); K.top("Chess class: " + o.school, [o.term, o.time, o.coach && "Coach: " + o.coach.replace(/^coach /i, "")].filter(Boolean).join("   |   "));
+  K.w(48, "Welcome! Here's what we'll cover this session. Plans can shift a little depending on how the class is doing.", 516); K.h("Class by class");
+  o.rows.forEach(([d, t, s], i) => { K.font(10); const n = K.d.splitTextToSize(safe(s), 388).length; K.room(20 + n * 13); K.t(48, String(i + 1), 11, 1, MUTE); K.t(66, d, 11, 0); const y = K.y; K.w(176, t, 388, 11, 1); K.w(176, s, 388, 10, 0, MUTE, 1.3); K.y = Math.max(K.y, y + 14) + 7; });
+  if (o.skips.length) { K.h("No class"); K.w(48, o.skips.join(", "), 516); }
+  K.h("Points and prizes"); K.w(48, "Students earn points for solving puzzles, using the day's idea in a game, helping out and being kind. The class tournament starts after the first few classes. Wins and points count toward trophies and medals on the last day.", 516);
+  K.h("How to help at home"); K.w(48, "Play a game or two each week, and ask your child to teach you something from class. Explaining it is the best practice.", 516); if (o.extra) { K.h("Also good to know"); K.w(48, o.extra, 516); } return K.d.output("blob");
+}
+export async function studentReports(L) {
+  const K = await pen(); L.forEach((r, i) => { if (i) K.d.addPage(); K.top(r.name, [r.school, r.term].filter(Boolean).join("   |   "), r.dates);
+    const box = [["Classes attended", `${r.here} of ${r.held}`], r.rec ? ["Tournament", `${r.rec[0]} won, ${r.rec[1]} drew, ${r.rec[2]} lost`] : null, r.puz ? ["Puzzles solved", `${r.puz[0]} of ${r.puz[1]}`] : null, ["Points earned", String(r.pts)], r.level ? ["Estimated level", "About " + r.level] : null].filter(Boolean), w = 516 / box.length, y0 = K.y - 6;
+    box.forEach(([t, v], k) => { K.d.setFillColor(241, 245, 242); K.d.roundedRect(48 + k * w + (k ? 4 : 0), y0, w - (k ? 4 : 0) - (k < box.length - 1 ? 4 : 0), 48, 6, 6, "F"); const x = 48 + k * w + (k ? 4 : 0) + 9; K.y = y0 + 18; K.t(x, t, 9.5, 0, MUTE); K.y = y0 + 36; let s = 14; K.font(s, 1); while (s > 8 && K.d.getTextWidth(v) > w - 24) K.d.setFontSize(--s); K.t(x, v, s, 1); }); K.y = y0 + 66;
+    if (r.place) { K.w(48, `${r.place} place in the class tournament. Congratulations!`, 516, 12, 1); K.y += 2; } K.h("A note from your coach"); K.w(48, r.note, 516, 11.5); if (r.coach) { K.y += 2; K.t(48, r.coach, 11, "i", MUTE); K.y += 10; }
+    if (r.learned.length) { K.h("What we learned"); const two = r.learned.length > 4, h = Math.ceil(r.learned.length / (two ? 2 : 1)), y = K.y; let end = y; r.learned.forEach(([t, s], k) => { if (two && k === h) K.y = y; const x = two && k >= h ? 312 : 48, ww = two ? 248 : 516; K.w(x, t, ww, 11, 1); K.w(x, s, ww, 9.5, 0, MUTE, 1.25); K.y += 5; end = Math.max(end, K.y); }); K.y = end; }
+    if (r.got.length) { K.h("Skills learned"); K.w(48, r.got.join(", "), 516); } if (r.learning.length) { K.h("Still practicing"); K.w(48, r.learning.join(", "), 516); }
+    if (r.home.length) { K.h("Try this at home"); r.home.forEach(t => K.w(48, t, 516)); } if (r.next) { K.h("Coming up next session"); K.w(48, r.next[0].toUpperCase() + r.next.slice(1).replace(/\.$/, "") + ".", 516); } }); return K.d.output("blob");
+}
+export async function invoicePdf(o) {
+  const K = await pen(), X = [48, 116, 330, 372, 564]; K.y = 62; K.t(48, "INVOICE", 26, 1, FELT); K.t(564, o.title, 13, 1, INK, { align: "right" }); K.y = 80; K.t(564, [o.no && "Invoice # " + o.no, o.date].filter(Boolean).join("   "), 10.5, 0, MUTE, { align: "right" });
+  K.y = 104; const y = K.y; K.t(48, "From", 10, 1, MUTE); K.y += 15; K.w(48, o.from || " ", 240, 11); const a = K.y; K.y = y; K.t(312, "To", 10, 1, MUTE); K.y += 15; K.w(312, o.to || " ", 250, 11); K.y = Math.max(a, K.y) + 14;
+  const head = () => { K.t(X[0], "Date", 10, 1, MUTE); K.t(X[1], "Description", 10, 1, MUTE); K.t(X[2] + 22, "Qty", 10, 1, MUTE, { align: "right" }); K.t(X[3], "Rate", 10, 1, MUTE); K.t(X[4], "Amount", 10, 1, MUTE, { align: "right" }); K.y += 7; K.rule(120); K.y += 17; }; head();
+  o.rows.forEach(([s, R], i) => { K.room(44, head); if (i) K.y += 14; K.t(X[0], s, 12, 1); K.y += 17; R.forEach(r => { K.room(18, head); K.t(X[0], r[0], 11); K.t(X[1], r[1], 11); K.t(X[2] + 22, r[2], 11, 0, INK, { align: "right" }); K.t(X[3], r[3], 10.5); K.t(X[4], r[4], 11, 0, INK, { align: "right" }); K.y += 17; }); });
+  K.room(50); K.y += 4; K.rule(80); K.y += 22; K.t(440, "Total", 14, 1); K.t(564, o.total, 16, 1, INK, { align: "right" }); return K.d.output("blob");
+}
+// photos of paper sheets, cleaned up and put in one PDF
+export async function photoPdf(list) { const d = new (await loadPdf())({ unit: "pt", format: "letter", compress: true }); list.forEach((c, i) => { const land = c.width > c.height; if (i || land) { d.addPage("letter", land ? "l" : "p"); if (!i) d.deletePage(1); } const W = land ? 792 : 612, H = land ? 612 : 792, k = Math.min((W - 24) / c.width, (H - 24) / c.height); d.addImage(c.toDataURL("image/jpeg", .82), "JPEG", (W - c.width * k) / 2, (H - c.height * k) / 2, c.width * k, c.height * k); }); return d.output("blob"); }
 
 // ---------- reading a marked sheet: find the 4 black corner squares, then look for red in the 12 boxes ----------
 function solve(src, dst) { // perspective fit, page points -> picture pixels

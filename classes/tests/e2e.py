@@ -46,7 +46,7 @@ async def main():
         # roster
         await pg.set_input_files("#rf",roster()); await pg.wait_for_selector("#rs1"); t=await txt(); await shot("2review")
         ok("5 students" in t,"roster PDF: 5 students"); ok("Peanuts, EpiPen" in t and "Dairy" in t,"roster PDF: allergies"); ok(await pg.input_value("#r1")=="Maple Grove Pretend Elementary School","roster PDF: school"); ds=(await pg.input_value("#r3")).split(); ok(len(ds)==8 and "2027-02-11" not in ds and ds[0]=="2027-01-28" and ds[-1]=="2027-03-25","roster PDF: 8 dates, skips no-class day "+str(len(ds)))
-        ok("2:45 PM" in await pg.input_value("#r2"),"roster PDF: time"); await pg.click("#rs1"); await pg.wait_for_selector("#mp"); t=await txt(); ok("Lena (Peanuts, EpiPen)" in t,"allergy banner on class day")
+        ok("2:45 PM" in await pg.input_value("#r2"),"roster PDF: time"); await pg.click("#rs1"); await pg.wait_for_selector("#pv"); await pg.click("#homeb"); await pg.wait_for_selector("#mp"); t=await txt(); ok("Lena (Peanuts, EpiPen)" in t,"allergy banner on class day")
         await pg.click("[data-v=kids]"); t=await pg.evaluate("document.querySelector('#app').textContent"); ok("Ravi Nair" in t and "(555) 010-0101" in t and "hana.kim@example.com" in t,"contacts kept, second parent too")
         # demo
         await pg.click("#homeb"); await pg.click("#demo"); await pg.wait_for_selector("text=Demo Elementary"); await pg.click("text=Demo Elementary"); await pg.wait_for_selector("#mp"); ok("Class 3 of 8" in await txt("#status"),"opens on today's class")
@@ -66,6 +66,7 @@ async def main():
         ok(tot>=36,f"{tot} lesson boards step through"); await pg.select_option("#lp","3"); await pg.evaluate("document.querySelectorAll('#app .les').forEach((d,i)=>d.open=i<2)"); await pg.screenshot(path=T+"/6b.png",full_page=True)
         # puzzles
         await pg.click("[data-v=puzzles]"); await pg.select_option("#zt","fork"); await pg.click("[data-fig] [data-st='1']"); await shot("7puz"); await pg.click("[data-a=sheets]"); await pg.select_option("#kt","mateIn1"); await pg.select_option("#kl","0")
+        await pg.click("#kpv"); await shot("8prev")
         async with pg.expect_download() as d: await pg.click("#km")
         await (await d.value).save_as(T+"/sheet.pdf"); await pg.wait_for_selector("[data-gr]",state="attached"); await shot("8sheets")
         os.system(f"cd {T}; pdftoppm -r 150 -png sheet.pdf sh; pdftoppm -r 60 -png scores.pdf sc"); f=sorted(x for x in os.listdir(T) if x.startswith("sh-")); ok(len(f)==9,f"sheet PDF: 8 students + answers ({len(f)} pages)")

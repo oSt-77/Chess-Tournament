@@ -1,0 +1,39 @@
+# Sessions, returning students, lesson plan, parent reports, invoices, sheet preview, paper scan. Everyone is made up.
+import asyncio,os,re,subprocess
+from playwright.async_api import async_playwright
+from PIL import Image
+B="http://localhost:8123/"; T="/home/claude/work/out"; os.makedirs(T,exist_ok=True); bad=0
+def ok(c,m):
+    global bad; print(("PASS " if c else "FAIL ")+m); bad+=not c
+pdf=lambda f:subprocess.run(["pdftotext","-layout",f"{T}/{f}","-"],capture_output=True,text=True).stdout
+R1="Birch Pretend School\nTuesdays 3:30-4:30pm\nOct 6, 13, 20, 27, 2026\nStudent\tGrade\tParent\tPhone\tAllergies\nAnya Reed\t3\tTom Reed\t555-010-0100\tPeanuts\nBen Cole\t4\tAmy Cole\t555-010-0101\t\nCy Dunn\t2\tJo Dunn\t555-010-0102\t"
+R2="Birch Pretend School\nTuesdays 3:30-4:30pm\nFeb 2, 9, 16, 23, Mar 2, 9, 16, 23, 2027\nStudent\tGrade\tParent\tPhone\tAllergies\nAnya Reed\t3\tTom Reed\t555-010-0100\t\nBen Cole\t4\tAmy Cole\t555-010-0101\t\nDee Fox\t2\tMo Fox\t555-010-0103\t"
+async def main():
+    async with async_playwright() as pw:
+        b=await pw.chromium.launch(executable_path="/usr/bin/google-chrome"); cx=await b.new_context(viewport={"width":390,"height":844},device_scale_factor=2,accept_downloads=True); cx.set_default_timeout(12000); g=await cx.new_page(); errs=[]; g.on("pageerror",lambda e:errs.append(str(e))); g.on("console",lambda m:errs.append(m.text) if m.type=="error" and "ERR_" not in m.text else None); txt=lambda s="#app":g.inner_text(s)
+        async def down(sel,name):
+            async with g.expect_download() as d: await g.click(sel)
+            await (await d.value).save_as(f"{T}/{name}"); return pdf(name)
+        await g.goto(B); await g.click("#gocl"); await g.wait_for_selector("#paste"); ok(True,"Classes button on the home screen")
+        await g.click("#paste"); await g.fill("#pt",R1); await g.click("#pg"); await g.click("#rs1"); await g.wait_for_selector("#pv"); await g.click("#homeb")
+        await g.click("[data-v=kids]"); a=g.locator(".kid:has-text('Anya Reed')").first; await a.locator("summary").first.click(); await a.locator("[data-f=good]").fill("great with knights"); await a.locator("[data-f=work]").fill("castling earlier"); await a.locator("[data-f=support]").fill("SECRETNOTE"); await a.locator("[data-f=clue]").fill("red scarf"); await a.locator("[data-f=clue]").press("Tab"); await a.locator("summary:has-text('Progress')").click()
+        for i in range(8): await a.locator("[data-sk]").nth(i).click(); await a.locator("[data-sk]").nth(i).click()
+        await a.locator("[data-sk]").nth(9).click()
+        for n in(1,2,3):
+            await g.click("[data-v=today]"); await g.select_option("#mp",str(n)); await g.click("[data-v=games]"); await g.click(".names2 >> text=Anya"); await g.click(".names2 >> text="+("Ben" if n%2 else "Cy")); await g.click("[data-r=A]")
+        await g.click("[data-v=kids]"); t=await txt(); m=re.search(r"~(\d+) · 3 wins",t); ok(bool(m),"estimated level shown "+(m.group(1) if m else ""))
+        # report
+        await g.click("#krp"); await g.wait_for_selector("#ra"); ok("great with knights" in await g.input_value("[data-msg] >> nth=0"),"note drafted from strengths"); await g.check("#op"); t=await down("#ra","rep.pdf"); ok("Anya Reed" in t and "3 won, 0 drew, 0 lost" in t and "1st place" in t and "castling earlier" in t and "4 of 4" in t,"student report"); ok("SECRETNOTE" not in t and "Peanut" not in t and "555-" not in t and "~" not in t and "Estimated" not in t,"report leaves out private details"); p1=t.split("\f")[0]; ok("Ben" not in p1 and "Cy" not in p1,"no other names on a report"); t=await down("#ro","outline.pdf"); ok("Oct 27" in t and "How chess works" in t and "Play day" in t,"session outline")
+        await g.click("#homeb"); await g.click("#homeb"); ok("Past sessions (1)" in await txt(),"finished session moves to Past")
+        # next session
+        await g.click("#paste"); await g.fill("#pt",R2); await g.click("#pg"); t=await txt(); ok("2 returning" in t,"returning students found"); ok(await g.locator(".goldtag").count()==2,"marked on the roster"); await g.screenshot(path=T+"/s1.png",full_page=True); await g.click("#rs1"); await g.wait_for_selector("#pv"); t=await txt(); ok("2 of 3 students are returning" in t and "Most already had lessons 1, 2, 3" in t,"planner knows what they learned"); await g.click("[data-sg=back]"); v=await g.eval_on_selector_all("[data-c1]","e=>e.map(x=>+x.value)"); ok(v[0]==4 and v[-1]==8 and not {1,2,3}&set(v),f"carry-on plan {v}"); await g.screenshot(path=T+"/s2.png",full_page=True)
+        await g.click("[data-pk='16']"); ok("will cover two lessons" in await txt() or "picked for 7" in await txt(),"edit the picks"); await g.click("#pv"); await g.wait_for_selector("#mp"); await g.click("[data-v=lesson]"); ok(await g.input_value("#lp")=="4","class 1 uses the plan"); await g.click("[data-v=kids]"); a=g.locator(".kid:has-text('Anya Reed')").first; await a.locator("summary").first.click(); t=await a.inner_text(); ok("Fall 2026" in t and "3 won" in t and "8 of 16 skills" in t,"history and skills carried over"); ok("Peanuts" in t and "please confirm" in t,"old allergy kept with a warning"); ok(await a.locator("[data-f=support]").input_value()=="SECRETNOTE" and await a.locator("[data-f=clue]").input_value()=="red scarf","notes carried over"); await g.screenshot(path=T+"/s3.png",full_page=True)
+        # preview and links
+        await g.click("[data-v=puzzles]"); await g.click("[data-a=sheets]"); await g.click("#kpv"); ok(await g.locator("[data-pv]").count()==12,"12 puzzles previewed"); h=await g.locator("[data-pv] >> nth=4").inner_html(); await g.click("[data-pv] >> nth=4"); await g.click("#sw"); ok(h!=await g.locator("[data-pv] >> nth=4").inner_html(),"swap one puzzle"); await g.screenshot(path=T+"/s4.png",full_page=True); L=await g.eval_on_selector_all("a.filebtn","e=>e.map(x=>x.href)"); ok(len(L)==6 and L[0].endswith("page-1-mate-in-1.pdf"),"3 linked mate in 1 pages"); await g.click("[data-cp='3']"); ok(await g.locator("a.filebtn").count()==4,"2 linked mate in 3 pages")
+        im=Image.new("RGB",(900,1200),(150,140,125)); im.paste((215,205,190),(60,60,840,1140)); im.save(T+"/paper.jpg"); await g.set_input_files("#shc",T+"/paper.jpg"); await g.wait_for_selector("#shd"); await g.set_input_files("#shc",T+"/paper.jpg"); await g.wait_for_selector("text=2 pages taken"); await g.click("#shd"); await g.fill("#p1","My sheet"); await g.click("#pok"); await g.wait_for_selector("text=My sheet"); await down("[data-of]","mine.pdf"); ok("Pages:           2" in subprocess.run(["pdfinfo",T+"/mine.pdf"],capture_output=True,text=True).stdout,"camera pages become one PDF")
+        # invoice
+        await g.click("#homeb"); await g.click("[data-go=invoice]"); await g.fill("#im","2026-10"); await g.locator("#im").dispatch_event("change"); 
+        for k,v in(("vb","40"),("vi","2"),("ve","5")): await g.fill("#"+k,v); await g.press("#"+k,"Tab")
+        ok("$180.00" in await txt(),"4 classes, 3 students: 4 x $45"); await g.fill("[data-com]","10"); await g.press("[data-com]","Tab"); await g.click("[data-off] >> nth=3"); ok("$165.00" in await txt(),"commute added, one class left out"); await g.click("#xa"); await g.fill("[data-xt='0']","Pretend Open"); await g.press("[data-xt='0']","Tab"); await g.fill("[data-xq='0']","30"); await g.press("[data-xq='0']","Tab"); await g.fill("[data-xp='0']","4.5"); await g.press("[data-xp='0']","Tab"); t=await down("#ip","inv.pdf"); ok("$300.00" in t and "Pretend Open" in t and "Birch Pretend School" in t and "*" not in t,"invoice PDF adds up"); await g.screenshot(path=T+"/s5.png",full_page=True)
+        ok(await g.evaluate("document.documentElement.scrollWidth<=innerWidth"),"no sideways scroll"); ok(not errs,"no errors "+str(errs[:3])); await b.close(); print("ALL PASS" if not bad else "FAILED")
+asyncio.run(main())
