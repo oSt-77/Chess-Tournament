@@ -1,6 +1,6 @@
 // Tournament data: defaults, divisions, the parents' summary, and helpers every screen shares.
 import E from "./engine.js";
-import { clone, pick, rnd, publicNames } from "./ui.js";
+import { clone, pick, rnd } from "./ui.js";
 
 export const PRESETS = { one: ["grade", [["Open", 0, 12]]], two: ["grade", [["Elementary K-5", 0, 5], ["Middle School 6-8", 6, 12]]], three: ["grade", [["Grades K-2", 0, 2], ["Grades 3-5", 3, 5], ["Grades 6+", 6, 12]]] };
 
@@ -8,14 +8,25 @@ export function newDoc(id) {
   return {
     id, v: 1, rev: 0,
     setup: { name: "Winter Open", date: "", venue: "", org: "", start: "", rounds: 5, by: "grade", divs: clone(PRESETS.three[1]), players: [], scoring: { win: 1, draw: .5, loss: 0, bye: 1, hbye: .5 },
-      rules: clone(E.DEFAULT_RULES), tiebreaks: clone(E.DEFAULT_TB), sortBy: "last", schools: [], trophies: 5, hideLast: true },
+      rules: clone(E.DEFAULT_RULES), tiebreaks: clone(E.DEFAULT_TB), sortBy: "last", schools: [], trophies: 5, hideLast: true, roundMin: 25, thanks: "", nextText: "", nextUrl: "", medals: { on: false, gold: 2, silver: 1 }, emcee: {}, cards: {} },
     T: null, reveal: false
   };
 }
-export const DEFAULT_TV = { screen: "welcome", theme: "dark", msg: "", cd: 0, spot: null, showRes: true, at: 0 };
+// older saves and the database can miss empty lists or newer settings: put them back
+export function fixDoc(doc) {
+  if (!doc) return doc;
+  const S = doc.setup = Object.assign(newDoc(doc.id).setup, doc.setup), T = doc.T;
+  const tb = L => { if (L && !L.some(x => x[0] === "sb")) L.splice(Math.max(0, L.findIndex(x => x[0] === "wins") + 1) || L.length, 0, ["sb", true]); };
+  tb(S.tiebreaks);
+  if (T) { T.avoid = T.avoid || []; T.playoffs = T.playoffs || []; if (T.tiebreaks) tb(T.tiebreaks); T.divs.forEach(d => { d.players = d.players || {}; d.rounds = d.rounds || []; d.rounds.forEach(R => { R.boards = R.boards || []; R.hbyes = R.hbyes || []; R.boards.forEach(x => x.r = x.r || ""); }); }); }
+  return doc;
+}
+export const DEFAULT_TV = { view: "welcome", auto: false, theme: "winter", mode: "dark", fx: "snow", deco: "rows", msg: "", ping: 0 };
 
 // ---------- divisions ----------
-export const val = (S, p) => S.by === "age" ? +p.age : +p.grade;
+// grade or age used for dividing; if only one of them is known, the other is worked out (grade + 5 = age)
+const has = v => v !== null && v !== undefined && v !== "" && !isNaN(v);
+export const val = (S, p) => S.by === "age" ? (has(p.age) ? +p.age : has(p.grade) ? +p.grade + 5 : NaN) : (has(p.grade) ? +p.grade : has(p.age) ? Math.max(0, +p.age - 5) : NaN);
 export function divOf(S, p) {
   if (p.div != null && S.divs[p.div]) return p.div;
   return S.divs.findIndex(([, lo, hi]) => val(S, p) >= lo && val(S, p) <= hi);
@@ -29,24 +40,30 @@ export function rangeLabel(S, lo, hi) {
   const f = v => S.by === "age" ? v : (+v === 0 ? "K" : v);
   return (S.by === "age" ? "Ages " : "Grades ") + (lo === hi ? f(lo) : hi >= 12 && S.by === "grade" ? f(lo) + "+" : f(lo) + "-" + f(hi));
 }
-export function evenSplit(S, k) {
-  const vals = S.players.map(p => val(S, p)), lo = Math.min(...vals), hi = Math.max(...vals);
-  const counts = []; for (let v = lo; v <= hi; v++) counts.push(vals.filter(x => x === v).length);
+// Even split: count the kids in each grade (or age), try every place the line could go, and keep the cut whose
+// groups are closest in size. A grade is never split. Returns the plan; applyEven() uses it.
+export function planEven(S, k) {
+  const vals = S.players.map(p => val(S, p)).filter(v => !isNaN(v)); if (vals.length < k * 2) return null;
+  const lo = Math.min(...vals), hi = Math.max(...vals), counts = []; for (let v = lo; v <= hi; v++) counts.push(vals.filter(x => x === v).length);
   const n = vals.length, m = counts.length; let best = null;
   const go = (start, left, cuts) => {
     if (left === 1) {
       const all = [...cuts, m], sizes = all.map((c, i) => counts.slice(i ? all[i - 1] : 0, c).reduce((a, b) => a + b, 0));
-      if (sizes.some(s => s === 0)) return;
-      const score = sizes.reduce((a, s) => a + (s - n / k) ** 2, 0) + sizes.filter(s => s % 2).length * .5;
-      if (!best || score < best.score) best = { score, all };
+      if (sizes.some(s => s < 2)) return;
+      const score = sizes.reduce((a, s) => a + (s - n / k) ** 2, 0) + sizes.filter(s => s % 2).length * .5;   // small nudge toward even numbers (no bye)
+      if (!best || score < best.score) best = { score, all, sizes };
       return;
     }
     for (let c = start + 1; c < m; c++) go(c, left - 1, [...cuts, c]);
   };
   go(0, k, []);
-  if (!best) throw new Error(`Not enough different ${S.by}s to make ${k} divisions.`);
-  S.divs = best.all.map((c, i) => { const a = lo + (i ? best.all[i - 1] : 0), b = lo + c - 1, top = i === k - 1 ? (S.by === "age" ? 20 : 12) : b; return [rangeLabel(S, a, top), a, top]; });
-  S.players.forEach(p => delete p.div);
+  if (!best) return null;
+  return { sizes: best.sizes, divs: best.all.map((c, i) => { const a = i ? lo + best.all[i - 1] : 0, b = lo + c - 1, last = i === k - 1, top = last ? (S.by === "age" ? 99 : 12) : b, f = v => S.by === "age" ? v : v === 0 ? "K" : v, w = S.by === "age" ? "Ages " : "Grades ", from = i ? a : lo;
+    return [w + (last ? f(from) + "+" : from === b ? f(b) : f(from) + "-" + f(b)), a, top]; }) };
+}
+export function applyEven(S, k) {
+  const p = planEven(S, k); if (!p) throw new Error(`Not enough different ${S.by}s to make ${k} even divisions.`);
+  S.divs = p.divs; S.players.forEach(x => delete x.div);
 }
 
 // ---------- practice players ----------
@@ -77,9 +94,8 @@ export function pointsBefore(T, d) {
 export function standings(T, d, frozen) {
   const dd = frozen ? { ...d, rounds: d.rounds.slice(0, T.round - 1) } : d;
   const TT = frozen ? { ...T, round: T.round - 1 } : T;
-  const St = E.stats(TT, dd), ord = E.ranked(TT, dd, St);
-  const tie = ord.map((id, j) => { const same = o => o && St[o].pts === St[id].pts && St[o].bch === St[id].bch && St[o].wins === St[id].wins && St[o].med === St[id].med; return same(ord[j - 1]) || same(ord[j + 1]); });
-  return { St, ord, tie };
+  const St = E.stats(TT, dd), P = E.places(TT, dd, St);
+  return { St, ord: P.map(r => r.id), tie: P.map(r => r.tied), lab: P.map(r => r.lab), rank: P.map(r => r.rank) };
 }
 export const lastLocked = doc => !!(doc.T && doc.setup.hideLast && doc.T.round === doc.T.rounds && !doc.reveal);
 // results arriving from arbiters: apply only to the same pairing (white player id) and only if newer
@@ -96,24 +112,4 @@ export function mergeResults(doc, res) {
 export function overlay(doc, res) {
   if (!doc.T || !res) return doc;
   const d2 = clone(doc); mergeResults(d2, res); return d2;
-}
-
-// ---------- the parents' summary (public: first name + last initial only) ----------
-export function buildPub(doc) {
-  const S = doc.setup, T = doc.T;
-  const pub = { name: S.name, date: S.date, venue: S.venue, org: S.org, start: S.start, rounds: S.rounds, at: Date.now() };
-  if (!T) { pub.here = S.players.filter(p => p.here).length; pub.total = S.players.length; pub.divs = groups(S, S.players).g.map(x => ({ name: x.name, n: x.list.length })); return pub; }
-  const locked = lastLocked(doc);
-  Object.assign(pub, { round: T.round, final: !!T.final, reveal: !!doc.reveal, locked, trophies: S.trophies });
-  pub.divs = T.divs.map(d => {
-    const nm = publicNames(Object.values(d.players)), R = d.rounds[T.round - 1] || { boards: [] };
-    const { St, ord, tie } = standings(T, d, locked);
-    return {
-      name: d.name,
-      boards: R.boards.map(x => ({ b: x.b, w: nm[x.w], k: nm[x.k], r: locked ? "" : x.r || "" })),
-      bye: R.bye ? nm[R.bye] : "", hbyes: (R.hbyes || []).map(id => nm[id]),
-      st: ord.filter(id => !(d.players[id].withdrawnFrom && d.players[id].withdrawnFrom <= T.round)).map((id) => ({ n: nm[id], pts: St[id].pts, bch: St[id].bch, pl: ord.indexOf(id) + 1, t: tie[ord.indexOf(id)] ? 1 : 0 }))
-    };
-  });
-  return pub;
 }

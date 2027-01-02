@@ -61,14 +61,21 @@ function local(tid) {
   };
 }
 
+// The database silently drops empty lists and can't use names with dots as keys, so whole documents are stored as text.
+const DOCS = ["state", "tv", "pub"], pack = (p, v) => DOCS.includes(p) && v != null ? { j: JSON.stringify(v) } : v, unpack = (p, v) => DOCS.includes(p) && v && v.j ? JSON.parse(v.j) : v;
 export async function openSync(tid, key) {
-  if (!cloudReady()) return local(tid);
-  return cloud(tid, key);
+  const s = cloudReady() ? await cloud(tid, key) : local(tid), on = s.on, set = s.set, update = s.update;
+  s.on = (p, cb, err) => on(p, v => cb(unpack(p, v)), err);
+  s.set = (p, v) => set(p, pack(p, v));
+  s.update = o => update(Object.fromEntries(Object.entries(o).map(([p, v]) => [p, pack(p, v)])));
+  return s;
 }
 
 // Parents' page: no live connection (keeps the free plan's 100-connection limit for staff and the TV).
 // Checks a tiny version number every few seconds and downloads the summary only when it changed.
-export function pollPub(tid, cb, every = 15000) {
+const unwrap = p => { if (p && p.j) { try { return JSON.parse(p.j); } catch (e) { return null; } } return null; };
+export function pollPub(tid, cb0, every = 15000) {
+  const cb = (p, e) => cb0(e ? p : unwrap(p), e);
   if (!cloudReady()) {
     const K = "ct_cloud_" + tid, ch = new BroadcastChannel("ct_" + tid);
     let pub = null; try { pub = (JSON.parse(localStorage.getItem(K)) || {}).pub || null; } catch (e) {}

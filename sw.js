@@ -1,9 +1,11 @@
 // Offline support. Change VERSION on every update; the app then offers "Update ready" instead of switching mid-event.
-const VERSION = "ct-1.0.3";
-const FILES = ["./", "index.html", "css/app.css", "manifest.webmanifest", "firebase-config.js",
-  "js/app.js", "js/director.js", "js/views.js", "js/tv.js", "js/engine.js", "js/model.js", "js/sync.js", "js/ui.js", "js/parse.js", "js/failsafe.js",
+const VERSION = "ct-1.1.0";
+const LOGOS = ["knight", "swiss", "redboard", "split", "crown", "podium", "clock", "rounds"];
+// the photo reader (vendor/ocr, 9 MB) and the PDF reader are saved the first time they are used
+const FILES = ["./", "index.html", "board.html", "results.html", "css/app.css", "firebase-config.js", "data/emcee.json",
+  ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet"].map(x => `js/${x}.js`),
   "vendor/qrcode.js", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+  ...LOGOS.flatMap(l => [`icons/${l}-180.png`, `icons/${l}-192.png`, `manifest-${l}.webmanifest`])];
 
 // cache: "reload" skips the browser's own short-term cache, so an update never installs a stale copy of a file
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" }))))));
@@ -11,7 +13,7 @@ self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Prom
 self.addEventListener("message", e => { if (e.data === "skip") self.skipWaiting(); });
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET") return;
+  if (e.request.method !== "GET" || u.pathname.endsWith("whatsnew.json")) return;
   // live data never comes from the cache
   if (/firebaseio\.com|firebasedatabase\.app|googleapis\.com\/identitytoolkit|securetoken/.test(u.host + u.pathname)) return;
   if (u.origin === location.origin) {

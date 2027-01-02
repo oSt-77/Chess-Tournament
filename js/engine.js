@@ -1,6 +1,7 @@
 // Swiss pairing engine. Pure functions on the tournament object; no screen code here.
 // Swiss engine for the practice app. Everything is derived from round history,
 // so fixes (swap colors, change a result, withdraw) never leave stale totals.
+import { rankRows } from "./core.js";
 const ENGINE = (() => {
   const SC = { win: 1, draw: 0.5, loss: 0, bye: 1, hbye: 0.5 };
   const sc = T => Object.assign({}, SC, T.scoring || {});
@@ -8,14 +9,14 @@ const ENGINE = (() => {
   const RULES = { sib: "Siblings apart", color: "No 3 same colors in a row", avoid: "Asked to be kept apart", school: "Same school apart", district: "Same district apart" };
   // default order: house rules first (US Chess variation 29E8 lets team avoidance outrank color equalization)
   const DEFAULT_RULES = [["sib", true], ["school", true], ["color", true], ["avoid", true], ["district", true]];
-  const TB = { h2h: "Head to head", buchholz: "Buchholz", wins: "Most wins", median: "Median Buchholz" };
-  const DEFAULT_TB = [["h2h", true], ["buchholz", true], ["wins", true], ["median", false]];
+  const TB = { h2h: "Head to head", buchholz: "Buchholz", wins: "Most wins", sb: "Sonneborn-Berger", median: "Median Buchholz" };
+  const DEFAULT_TB = [["h2h", true], ["buchholz", true], ["wins", true], ["sb", true], ["median", false]];
 
   // ---------- stats ----------
   function stats(T, d) {
     const SC = sc(T);
     const S = {};
-    for (const id in d.players) S[id] = { id, pts: 0, opp: [], col: "", byes: 0, hbyes: 0, wins: 0, res: {} };
+    for (const id in d.players) S[id] = { id, pts: 0, opp: [], col: "", byes: 0, hbyes: 0, wins: 0, res: {}, g: [] };
     d.rounds.forEach((R, ri) => {
       const done = ri < T.round - 1 || R.boards.every(x => x.r);
       R.boards.forEach(x => {
@@ -27,38 +28,31 @@ const ENGINE = (() => {
         else { w.pts += SC.draw; k.pts += SC.draw; }
         w.res[ri] = x.r === "W" ? SC.win : x.r === "D" ? SC.draw : SC.loss;
         k.res[ri] = x.r === "B" ? SC.win : x.r === "D" ? SC.draw : SC.loss;
+        w.g.push([x.k, w.res[ri]]); k.g.push([x.w, k.res[ri]]);
       });
       if (R.bye) { S[R.bye].pts += SC.bye; S[R.bye].byes++; S[R.bye].col += "-"; }
       (R.hbyes || []).forEach(id => { S[id].pts += SC.hbye; S[id].hbyes++; S[id].col += "-"; });
       void done;
     });
     for (const id in S) {
-      const o = S[id].opp.map(x => S[x].pts).sort((a, b) => a - b);
+      // only finished games count (an opponent you are still playing is added when the result is in)
+      const o = S[id].g.map(x => S[x[0]].pts).sort((a, b) => a - b);
       S[id].bch = o.reduce((a, v) => a + v, 0);
       S[id].med = o.length > 2 ? o.slice(1, -1).reduce((a, v) => a + v, 0) : S[id].bch;
+      S[id].sb = S[id].g.reduce((a, x) => a + S[x[0]].pts * x[1] / (SC.win || 1), 0);
     }
     return S;
   }
 
-  function ranked(T, d, S) {
+  const TBK = { h2h: "h2h", buchholz: "buchholz", wins: "wins", sb: "sb", median: "median_buchholz" };
+  const tbList = T => (T.tiebreaks || DEFAULT_TB).filter(x => x[1]).map(x => TBK[x[0]]).filter(Boolean);
+  // [{ id, rank, tied, lab }] best first; "T3" = exact tie. Same code as the TV and the results page (core.js).
+  function places(T, d, S) {
     S = S || stats(T, d);
-    const ids = Object.keys(d.players);
-    const tb = (T.tiebreaks || DEFAULT_TB).filter(x => x[1]).map(x => x[0]);
-    const cmp = { h2h: (a, b) => h2h(d, S, a, b, ids), buchholz: (a, b) => S[b].bch - S[a].bch, wins: (a, b) => S[b].wins - S[a].wins, median: (a, b) => S[b].med - S[a].med };
-    ids.sort((a, b) => { let c = S[b].pts - S[a].pts; for (const k of tb) { if (c) break; c = cmp[k](a, b); } return c || name(d, a).localeCompare(name(d, b)); });
-    return ids;
+    return rankRows(Object.keys(d.players).map(id => ({ n: id, nm: name(d, id), pts: S[id].pts, bch: S[id].bch, mb: S[id].med, sb: S[id].sb, wins: S[id].wins, g: S[id].g })), tbList(T), T.playoffs || [])
+      .map(r => ({ id: r.n, rank: r.rank, tied: r.tied, lab: r.lab }));
   }
-  // head to head only when exactly two players share the score and they played
-  function h2h(d, S, a, b, ids) {
-    if (S[a].pts !== S[b].pts) return 0;
-    if (ids.filter(i => S[i].pts === S[a].pts).length !== 2) return 0;
-    let sc = 0;
-    d.rounds.forEach(R => R.boards.forEach(x => {
-      if (x.w === a && x.k === b) sc += x.r === "W" ? -1 : x.r === "B" ? 1 : 0;
-      if (x.w === b && x.k === a) sc += x.r === "B" ? -1 : x.r === "W" ? 1 : 0;
-    }));
-    return sc;
-  }
+  const ranked = (T, d, S) => places(T, d, S).map(r => r.id);
   const name = (d, id) => d.players[id].first + " " + d.players[id].last;
 
   // ---------- pairing ----------
@@ -232,6 +226,6 @@ const ENGINE = (() => {
     return { errs, notes };
   }
 
-  return { SC, sc, RULES, DEFAULT_RULES, TB, DEFAULT_TB, stats, ranked, pairDiv, pairNext, repairDiv, renumber, check, missing, name, active };
+  return { SC, sc, RULES, DEFAULT_RULES, TB, DEFAULT_TB, tbList, places, stats, ranked, pairDiv, pairNext, repairDiv, renumber, check, missing, name, active };
 })();
 export default ENGINE;

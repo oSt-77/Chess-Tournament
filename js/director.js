@@ -1,26 +1,39 @@
 // Director (your control app): setup, check-in, rounds, standings, TV remote, share links, fixes, fail switch.
 import E from "./engine.js";
 import { $, $$, esc, half, gr, clone, toast, ask, copyText, qrSvg, resText } from "./ui.js";
-import { PRESETS, DEFAULT_TV, divOf, groups, evenSplit, fakePlayers, randomName, PRACTICE_SCHOOLS, pointsBefore, standings, mergeResults, buildPub, lastLocked } from "./model.js";
-import { parseList, pdfText } from "./parse.js";
+import { PRESETS, DEFAULT_TV, divOf, groups, planEven, applyEven, fixDoc, fakePlayers, PRACTICE_SCHOOLS, pointsBefore, standings, mergeResults, lastLocked } from "./model.js";
+import { parseList, fileText } from "./parse.js";
+import { boardState, publicData, boardDb, isFinal, names } from "./bridge.js";
+import { resultsOf } from "./tv.js";
+import { openSheet, closeSheet } from "./sheet.js";
+import * as EM from "./emcee.js";
+import * as Look from "./look.js";
 import * as F from "./failsafe.js";
 import { randomKey, selfTest } from "./sync.js";
 
 let doc, sync, me, tv = clone(DEFAULT_TV), view = "setup", base = "";
-let fq = "", fdiv = -1, fmiss = false, cq = "", cfilter = "all", editSchool = null, editP = null, imp = null, impMsg = "", resUnsub = null, stateTimer = null, pubTimer = null, lastRound = -1;
+let fq = "", fdiv = -1, fmiss = false, cq = "", cfilter = "all", imp = null, impMsg = "", impBusy = "", emI = -1, emEdit = false, board = null, resUnsub = null, stateTimer = null, pubTimer = null, lastRound = -1;
 const S = () => doc.setup, T = () => doc.T;
 const saveLocal = () => { try { localStorage.setItem("ct_doc_" + doc.id, JSON.stringify(doc)); } catch (e) {} };
 
 export const current = () => ({ doc, sync, role: "director" });
 export function startDirector(opts) {
-  ({ doc, sync, me } = opts); base = opts.base;
+  ({ doc, sync, me } = opts); base = opts.base; fixDoc(doc);
+  board = window.CTBOARD = boardDb({
+    state: () => boardState(doc, { publicUrl: viewUrl(), links: linkList() }), tv: () => tv, players: () => doc.setup.players, results: r => resultsOf(doc, r), saveTv,
+    playoff(w, l) {
+      const N = names(T()).full, id = n => Object.keys(N).find(k => N[k] === n), a = id(w), b = id(l); if (!a || !b) return;
+      F.snapshot(doc, "Before the playoff result"); T().playoffs = (T().playoffs || []).filter(o => !(o.includes(a) && o.includes(b))).concat([[a, b]]); commit("playoff", `${w} beat ${l}`); toast(`${w} is now ahead of ${l}`);
+    }
+  });
+  EM.loadCards().then(() => { if (view === "emcee") render(); }).catch(e => F.log("emcee script not loaded", e.message));
   view = sessionStorage.getItem("ct_view_" + doc.id) || (doc.T ? "round" : "setup");
   // follow the cloud copy (another of your devices may have changed it)
   sync.on("state", remote => {
-    if (remote && remote.rev > doc.rev) { doc = remote; saveLocal(); watchResults(); render(); }
+    if (remote && remote.rev > doc.rev) { doc = fixDoc(remote); saveLocal(); watchResults(); render(); }
     else if (!remote || remote.rev < doc.rev) pushState(true);
   }, e => F.recordError("state listener", e));
-  sync.on("tv", v => { if (v) { tv = Object.assign(clone(DEFAULT_TV), v); if (view === "tv") render(); } });
+  sync.on("tv", v => { if (v && v.view) { tv = Object.assign(clone(DEFAULT_TV), v); board.changed(); } });
   sync.onStatus(() => status());
   watchResults();
   $("#nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; go(b.dataset.v); };
@@ -31,7 +44,7 @@ function go(v) { view = v; sessionStorage.setItem("ct_view_" + doc.id, v); windo
 // ---------- saving and syncing ----------
 function commit(label, detail) {
   doc.rev++; saveLocal(); F.log(label, detail);
-  pushState(); render();
+  pushState(); render(); board.changed();
 }
 function pushState(now) {
   clearTimeout(stateTimer);
@@ -39,8 +52,16 @@ function pushState(now) {
   now ? send() : (stateTimer = setTimeout(send, 250));
   clearTimeout(pubTimer); pubTimer = setTimeout(pushPub, 1200);
 }
-function pushPub() { sync.update({ pub: buildPub(doc), pubv: Date.now() }).catch(e => F.recordError("parents' page", e)); }
-function setTv(patch) { tv = Object.assign({}, tv, patch, { at: Date.now() }); sync.set("tv", tv).catch(e => F.recordError("TV", e)); F.log("TV", JSON.stringify(patch)); render(); }
+function pushPub() { sync.update({ pub: publicData(doc, tv.pub), pubv: Date.now() }).catch(e => F.recordError("parents' page", e)); }
+// the TV remote saves here; two of its buttons also change the tournament itself
+function saveTv(v) {
+  const pub = JSON.stringify(v.pub) !== JSON.stringify(tv.pub), was = tv.view;
+  if (v.rounds) { const n = +v.rounds; delete v.rounds; if (T() && n >= T().round && n !== T().rounds) { F.snapshot(doc, "Before changing to " + n + " rounds"); T().rounds = n; S().rounds = n; T().final = false; tv = v; commit("number of rounds", n); } else if (!T()) { S().rounds = n; tv = v; commit("number of rounds", n); } }
+  tv = v; sync.set("tv", tv).catch(e => F.recordError("TV", e)); if (v.view !== was) F.log("TV screen", v.view);
+  if (v.unveil && isFinal(doc) && !doc.reveal) { T().final = true; doc.reveal = true; commit("revealed final standings"); toast("Final results are on the TV and the parents' page"); }
+  else if (pub) pushPub();
+  board.changed();
+}
 function watchResults() {
   const r = T() ? T().round : 0;
   if (r === lastRound) return; lastRound = r;
@@ -61,13 +82,20 @@ function status() {
 
 // ---------- render ----------
 function render() {
-  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view || (view === "fix" || view === "share" || view === "check" || view === "help") && b.dataset.v === "more"));
+  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view || ["fix", "share", "check", "help", "emcee", "look"].includes(view) && b.dataset.v === "more"));
   $("#ttl").textContent = S().name || "Tournament";
   const here = S().players.filter(p => p.here).length;
   $("#status").textContent = !T() ? (S().players.length ? `${here} of ${S().players.length} checked in` : "Setting up") : T().final ? "Final" : `Round ${T().round} of ${T().rounds}`;
   status();
-  try { $("#app").innerHTML = ({ setup: vSetup, checkin: vCheckin, round: vRound, stand: vStand, tv: vTv, more: vMore, fix: vFix, share: vShare, check: vCheck, help: vHelp })[view](); bind(); applyFilters(); }
+  frame(view === "tv"); if (view === "tv") { $("#app").innerHTML = ""; return; }
+  try { $("#app").innerHTML = ({ setup: vSetup, checkin: vCheckin, round: vRound, stand: vStand, more: vMore, emcee: () => EM.view(doc, emI < 0 ? emI = EM.suggest(doc) : emI, emEdit), look: Look.view, fix: vFix, share: vShare, check: vCheck, help: vHelp })[view](); bind(); applyFilters(); }
   catch (e) { F.recordError("drawing " + view, e); }
+}
+// the remote is the real board page in a frame; it is made once and only shown or hidden, so it never loses its place
+function frame(on) {
+  let f = $("#bframe"); document.body.classList.toggle("framed", on); document.documentElement.style.setProperty("--hh", $("header").offsetHeight + "px");
+  if (on && !f) { f = document.createElement("iframe"); f.id = "bframe"; f.title = "TV remote"; f.src = "board.html#remote"; document.body.appendChild(f); }
+  if (f) f.hidden = !on;
 }
 const noT = () => `<div class="card"><h2>Not started yet</h2><p class="mute">Set up players, check them in, then start round 1.</p><button class="main" data-go="checkin">Go to Check-in</button></div>`;
 
@@ -84,24 +112,35 @@ function vSetup() {
     <div><label for="ttro">Trophies per division</label><select id="ttro">${[3, 4, 5, 6, 8, 10].map(n => `<option ${n == s.trophies ? "selected" : ""}>${n}</option>`).join("")}</select></div>
     <div><label for="thide">Surprise last round</label><select id="thide"><option value="1" ${s.hideLast ? "selected" : ""}>On: hide last-round results until awards</option><option value="0" ${s.hideLast ? "" : "selected"}>Off</option></select></div>
   </div></div>
-  ${locked ? "" : `<div class="card"><h2>2. Players</h2><p class="mute">Real list (PDF, email, spreadsheet)? <button data-go="checkin" style="min-height:34px">Import it in Check-in</button> · ${s.players.length} on the list</p>
+  ${locked ? "" : `<div class="card"><h2>2. Players</h2><p class="mute">${s.players.length ? `<b>${s.players.length} on the list.</b> Names, grades and ages can be edited in Check-in.` : "Nobody on the list yet. Import one, or add players by hand."}</p>
+    ${impCard(!s.players.length)}<button id="addp" style="margin-top:8px">+ Add a player by hand</button>
     <details><summary>Practice: add fake players</summary><div class="row">${[12, 30, 55].map(n => `<button data-quick="${n}">${n} fake players</button>`).join("")}<button id="clearfake">Remove fake players</button></div></details></div>
   <div class="card"><h2>3. Divisions</h2>
     <label>Divide by</label><div class="pills"><button data-by="grade" class="${s.by === "grade" ? "on" : ""}">Grade</button><button data-by="age" class="${s.by === "age" ? "on" : ""}">Age</button></div>
     <p class="mute" style="margin:10px 0 4px">Quick setups</p>
-    <div class="pills"><button data-pre="one">One division</button><button data-pre="two">K-5 / 6-8</button><button data-pre="three">K-2 / 3-5 / 6+</button>${[2, 3, 4].map(k => `<button data-even="${k}" ${s.players.length ? "" : "disabled"}>Even split: ${k}</button>`).join("")}</div>
+    <div class="pills"><button data-pre="one">One division</button><button data-pre="two">K-5 / 6-8</button><button data-pre="three">K-2 / 3-5 / 6+</button></div>
+    ${s.players.length ? `<p class="mute" style="margin:12px 0 4px"><b>Even split</b> (worked out from your list)</p>${[2, 3, 4].map(k => [k, planEven(s, k)]).filter(x => x[1]).map(([k, p]) => `<button class="evn" data-even="${k}"><b>${k} divisions</b><span>${p.divs.map((d, i) => `${esc(d[0])}: ${p.sizes[i]}`).join(" · ")}</span></button>`).join("")}
+    <p class="mute" style="margin:6px 0 0">How: it counts the kids in each ${s.by}, tries every place the line could go, and keeps the one with the closest group sizes. A ${s.by} is never split, so sizes can differ by a few.${s.players.some(p => !(s.by === "age" ? p.age : p.grade === 0 || p.grade)) ? ` Missing ${s.by}s are estimated (${s.by === "age" ? "grade + 5" : "age − 5"}) when the other one is known.` : ""}</p>` : ""}
     ${s.divs.map(([n, lo, hi], i) => `<div class="divrow"><div><label for="dn${i}">Division ${i + 1}${s.players.length ? ` · ${g[i].list.length} players${g[i].list.length % 2 ? " (bye each round)" : ""}` : ""}</label><input id="dn${i}" data-dn="${i}" value="${esc(n)}"></div>
       <div><label for="dl${i}">From</label><input id="dl${i}" data-dl="${i}" type="number" value="${lo}"></div><div><label for="dh${i}">To</label><input id="dh${i}" data-dh="${i}" type="number" value="${hi}"></div>
       <button data-ddel="${i}" aria-label="Remove division ${i + 1}" ${s.divs.length < 2 ? "disabled" : ""}>✕</button></div>`).join("")}
     <button id="adddiv" style="margin-top:8px">+ Add division</button>
     <p class="mute">${s.by === "grade" ? "Grades: 0 = K." : "Ages."} Move single players from the lists below.</p>
-    ${un.length ? `<div class="warnbox">${un.length} player(s) fit no division: ${un.map(p => esc(p.first + " " + p.last)).join(", ")}. Widen a range or move them.</div>` : ""}
-    ${s.players.length ? g.map((x, i) => `<details><summary>${esc(x.name)} (${x.list.length})</summary><table><tr><th>Name</th><th>${s.by === "age" ? "Age" : "Gr"}</th><th>Move to</th></tr>${x.list.map(p => `<tr><td>${esc(p.first + " " + p.last)}${p.fam ? " 👥" : ""}<div class="mute">${esc(p.school || "No school yet")}</div></td><td>${s.by === "age" ? p.age : gr(p.grade)}</td><td><select data-move="${p.id}" aria-label="Move ${esc(p.first)}">${s.divs.map(([n], j) => `<option value="${j}" ${j === i ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></td></tr>`).join("")}</table></details>`).join("") : ""}</div>`}
+    ${un.length ? `<div class="warnbox">${un.length} player(s) fit no division: ${un.map(p => `<button class="goldtag" data-edit="${p.id}">${esc(p.first + " " + p.last)}</button>`).join(" ")} Tap a name to add the missing grade or age, or widen a range.</div>` : ""}
+    ${s.players.length ? g.map((x, i) => `<details><summary>${esc(x.name)} (${x.list.length})</summary><table><tr><th>Name</th><th>${s.by === "age" ? "Age" : "Gr"}</th><th>Move to</th></tr>${x.list.map(p => `<tr><td>${esc(p.first + " " + p.last)}${p.fam ? " 👥" : ""}<div class="mute">${esc(p.school || "No school yet")}</div></td><td>${s.by === "age" ? esc(p.age ?? "?") : gr(p.grade)}</td><td><select data-move="${p.id}" aria-label="Move ${esc(p.first)}">${s.divs.map(([n], j) => `<option value="${j}" ${j === i ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></td></tr>`).join("")}</table></details>`).join("") : ""}</div>`}
+  <div class="card"><details><summary>Awards, timer and next event</summary><div class="grid2" style="margin-top:6px">
+    <div><label for="xmin">Round timer (minutes)</label><input id="xmin" type="number" min="5" max="120" value="${esc(s.roundMin)}"></div>
+    <div><label for="xthx">Who to thank at the awards</label><input id="xthx" value="${esc(s.thanks)}" placeholder="the school, volunteers, families"></div>
+    <div><label for="xnt">Next tournament (shown to families)</label><input id="xnt" value="${esc(s.nextText)}" placeholder="Spring Open, March 14"></div>
+    <div><label for="xnu">Sign-up link</label><input id="xnu" type="url" value="${esc(s.nextUrl)}" placeholder="https://"></div>
+    <div><label for="xmd">Medals by points</label><select id="xmd"><option value="0">Same medal for everyone</option><option value="1" ${s.medals.on ? "selected" : ""}>Gold, silver, bronze</option></select></div>
+    ${s.medals.on ? `<div><label for="xmg">Gold from (points)</label><input id="xmg" type="number" step="0.5" value="${esc(s.medals.gold)}"></div><div><label for="xms">Silver from (points)</label><input id="xms" type="number" step="0.5" value="${esc(s.medals.silver)}"></div>` : ""}</div></details></div>
   <div class="card"><details ${locked ? "open" : ""}><summary>4. Points, pairing priorities and tiebreaks</summary>
     <h3 style="margin-top:6px">Points</h3><div class="grid2" style="margin-top:6px">${[["win", "Win", [1, 2, 3]], ["draw", "Draw", [.5, 1, 0]], ["loss", "Loss", [0]], ["bye", "Bye (odd number)", [1, .5, 0]], ["hbye", "Requested ½-point bye", [.5, 1, 0]]].map(([k, l, o]) => `<div><label for="sc_${k}">${l}</label><select id="sc_${k}" data-sc="${k}">${o.map(v => `<option value="${v}" ${+cfg().scoring[k] === v ? "selected" : ""}>${half(v)}</option>`).join("")}</select></div>`).join("")}</div>
     <h3 style="margin-top:16px">Pairing priorities</h3><p class="mute" style="margin:4px 0">Same points meet first and nobody plays the same opponent twice. After that, these rules in this order; when they can't all be kept, the bottom one gives way first. Default follows US Chess practice (keeping teammates apart outranks color balancing) plus your house rules.</p>
     ${prioList("rules", E.RULES)}
     <h3 style="margin-top:16px">Tiebreaks (after points)</h3>${prioList("tiebreaks", E.TB)}
+    <details><summary>What do these mean?</summary><p class="mute"><b>Head to head:</b> exactly two players tied and they played each other: the winner is ahead.<br><b>Buchholz:</b> add up the points of everyone you played. Tougher opponents, higher place. (US Chess calls it Solkoff.)<br><b>Most wins:</b> more wins, fewer draws.<br><b>Sonneborn-Berger:</b> add up the points of the players you beat, plus half the points of those you drew. It rewards beating strong players.<br><b>Median Buchholz:</b> Buchholz without your best and worst opponent. Off by default; some US events use it first.</p></details>
     <button id="resetprio" style="margin-top:8px">Reset to recommended</button></details></div>`;
 }
 const cfg = () => T() || S();
@@ -112,22 +151,22 @@ function prioList(key, names) {
 }
 
 function impCard(open) {
-  return `<div class="card"><details ${open || imp ? "open" : ""}><summary>📄 Import a list (PDF, email or spreadsheet)</summary>
-    <label for="impfile">PDF, text or CSV file</label><input id="impfile" type="file" accept=".pdf,.txt,.csv,text/plain,application/pdf,image/*">
+  return `<div class="imp"><details ${open || imp || impBusy || impMsg ? "open" : ""}><summary>📄 Import a list</summary><p class="mute">PDF, Excel, CSV, a photo or a screenshot. It's read right here on your device; nothing is sent anywhere.</p>
+    <div class="row"><label class="filebtn main">Choose a file<input id="impfile" type="file" accept=".pdf,.txt,.csv,.tsv,.xlsx,text/plain,text/csv,application/pdf,image/*"></label><label class="filebtn">📷 Take a photo<input id="impcam" type="file" accept="image/*" capture="environment"></label></div>
+    ${impBusy ? `<div class="okbox" id="impbusy">${esc(impBusy)}</div>` : ""}
     <label for="imptxt" style="margin-top:10px">Or paste the list</label><textarea id="imptxt" placeholder="One player per line, e.g.&#10;Maya Lee, 3rd grade, Maple Grove&#10;Smith, Noah    K    Riverside"></textarea>
-    <div class="row" style="margin-top:8px"><button class="main" id="impread">Read the list</button></div>
+    <div class="row" style="margin-top:8px"><button id="impread">Read the pasted list</button></div>
     ${impMsg ? `<div class="warnbox">${esc(impMsg)}</div>` : ""}
     ${imp ? `<p style="margin:10px 0 4px"><b>${imp.filter(r => r.on).length} of ${imp.length} players found.</b> Untick anything that isn't a player.</p>
       <div class="scroll"><table><tr><th></th><th>First</th><th>Last</th><th>Gr</th><th>Age</th><th>School</th></tr>${imp.map((r, i) => `<tr><td><input type="checkbox" data-impon="${i}" ${r.on ? "checked" : ""} style="width:auto;min-height:0" aria-label="Include ${esc(r.first)}"></td><td>${esc(r.first)}</td><td>${esc(r.last)}</td><td>${r.grade == null ? `<span class="goldtag">?</span>` : gr(r.grade)}</td><td>${r.age ?? ""}</td><td>${r.school ? esc(r.school) : `<span class="goldtag">School?</span>`}</td></tr>`).join("")}</table></div>
       <div class="row" style="margin-top:8px"><button id="impswap">Swap first and last names</button><button class="main" id="impadd">Add ${imp.filter(r => r.on).length} to the list</button><button id="imprep">Replace the list</button><button id="impcancel">Cancel</button></div>
-      <p class="mute">Missing grades become K until you fix them with Edit. Same last name and school = siblings.</p>` : ""}
-    <p class="mute">Photos and screenshots: send them to Claude and paste the list it gives you here.</p></details></div>`;
+      <p class="mute">Names with a "?" need a grade before round 1: tap Edit next to them in Check-in. Same last name and school = siblings. After a photo, compare the names with the paper.</p>` : ""}</details></div>`;
 }
 
 function vCheckin() {
   const s = S();
   if (T()) return `<div class="card"><h2>Check-in is closed</h2><p class="mute">${s.players.filter(p => p.here).length} players checked in. A kid who shows up late: More > Fixes > Late arrival.</p><button class="main" data-go="fix">Go to Fixes</button></div>`;
-  if (!s.players.length) return impCard(true) + `<div class="card"><h2>No players yet</h2><p class="mute">Import a list above, or add practice players in Setup.</p></div>`;
+  if (!s.players.length) return `<div class="card"><h2>No players yet</h2>${impCard(true)}<button id="addp" style="margin-top:8px">+ Add a player by hand</button></div>`;
   const here = s.players.filter(p => p.here).length, n = s.players.length, noSch = s.players.filter(p => !p.school).length;
   const key = p => s.sortBy === "last" ? p.last + " " + p.first : p.first + " " + p.last;
   const list = s.players.slice().sort((a, b) => key(a).localeCompare(key(b)));
@@ -137,26 +176,20 @@ function vCheckin() {
     if (L !== lastL) { body += `<div class="letter" id="L_${esc(L)}">${esc(L)}</div>`; lastL = L; }
     const d = divOf(s, p), dn = d >= 0 ? s.divs[d][0] : "No division";
     body += `<div class="ci" data-ci="${esc((p.first + " " + p.last).toLowerCase())}" data-here="${p.here ? 1 : 0}" data-sch="${p.school ? 1 : 0}"><div><div class="nm">${esc(s.sortBy === "last" ? p.last + ", " + p.first : p.first + " " + p.last)}${p.fam ? " 👥" : ""}</div>
-      <div class="mute">${s.by === "age" ? "Age " + esc(p.age) : "Grade " + gr(p.grade)} · ${esc(dn)} · ${p.school ? esc(p.school) : `<button class="goldtag" data-sch="${p.id}">School?</button>`}</div>
-      ${editSchool === p.id ? `<div class="row" style="margin-top:6px"><input id="schin" list="schl" placeholder="School" style="flex:1"><button data-schsave="${p.id}">Save</button></div>` : ""}
-      ${editP === p.id ? `<div class="grid2" style="margin-top:8px"><div><label for="ef">First name</label><input id="ef" value="${esc(p.first)}"></div><div><label for="el">Last name</label><input id="el" value="${esc(p.last)}"></div>
-        <div><label for="eg">Grade (0 = K)</label><input id="eg" type="number" min="0" max="12" value="${esc(p.grade)}"></div><div><label for="ea">Age</label><input id="ea" type="number" min="3" max="20" value="${esc(p.age ?? "")}"></div>
-        <div><label for="es">School</label><input id="es" list="schl" value="${esc(p.school)}"></div></div><div class="row" style="margin-top:8px"><button class="main" data-esave="${p.id}">Save</button><button data-ecancel>Cancel</button><button data-edel="${p.id}">Remove player</button></div>` : ""}</div>
-      <div style="display:grid;gap:6px"><button class="${p.here ? "here" : ""}" data-in="${p.id}">${p.here ? "Here ✓" : "Check in"}</button>${editP === p.id ? "" : `<button data-edit="${p.id}" style="min-height:34px;font-size:14px">Edit</button>`}</div></div>`;
+      <div class="mute">${s.by === "age" ? (p.age ? "Age " + esc(p.age) : `<button class="goldtag" data-edit="${p.id}">Age?</button>`) : p.grade === 0 || p.grade ? "Grade " + gr(p.grade) : `<button class="goldtag" data-edit="${p.id}">Grade?</button>`} · ${esc(dn)} · ${p.school ? esc(p.school) : `<button class="goldtag" data-edit="${p.id}">School?</button>`}</div>
+</div>
+      <div style="display:grid;gap:6px"><button class="${p.here ? "here" : ""}" data-in="${p.id}">${p.here ? "Here ✓" : "Check in"}</button><button data-edit="${p.id}" style="min-height:34px;font-size:14px">Edit</button></div></div>`;
   });
   const letters = [...new Set(list.map(p => (key(p)[0] || "?").toUpperCase()))];
-  return impCard() + `<div class="sticky"><div class="row" style="justify-content:space-between"><b>${here} of ${n} here</b><span class="mute">${noSch} without a school</span></div><div class="bar" style="margin:6px 0 8px"><i style="width:${n ? here / n * 100 : 0}%"></i></div>
+  return `<div class="card">${impCard()}</div><div class="sticky"><div class="row" style="justify-content:space-between"><b>${here} of ${n} here</b><span class="mute">${noSch} without a school</span></div><div class="bar" style="margin:6px 0 8px"><i style="width:${n ? here / n * 100 : 0}%"></i></div>
     <input id="cq" placeholder="Search first or last name" value="${esc(cq)}" autocomplete="off">
     <div class="pills" style="margin-top:8px">${[["all", "All"], ["out", "Not here yet"], ["in", "Here"], ["nosch", "No school"]].map(([k, l]) => `<button data-cf="${k}" class="${cfilter === k ? "on" : ""}">${l}</button>`).join("")}<button id="sortby">Letters by ${s.sortBy === "last" ? "last" : "first"} name ⇄</button></div></div>
     <div class="az">${letters.map(L => `<button data-az="${esc(L)}">${esc(L)}</button>`).join("")}</div>
   <div class="card" id="cilist">${body}</div>
-  <div class="card"><h2>Walk-in</h2><div class="grid2"><div><label for="wf">First name</label><input id="wf"></div><div><label for="wl">Last name</label><input id="wl"></div>
-    <div><label for="wg">Grade (0 = K)</label><input id="wg" type="number" min="0" max="12" value="3"></div><div><label for="ws">School</label><input id="ws" list="schl"></div></div>
-    <button id="walkin" style="margin-top:8px">Add walk-in and check in</button></div>
+  <div class="card"><h2>Walk-in</h2><p class="mute">Someone who isn't on the list. They're checked in right away.</p><button id="walkin">+ Add a walk-in</button></div>
   ${s.players.some(p => p.fake) ? `<div class="card"><h2>Practice shortcuts</h2><div class="row"><button id="ci90">Check in a random 90%</button><button id="ciall">Check in everyone</button><button id="cireset">Reset check-in</button></div></div>` : ""}
   <div class="card"><h2>Close check-in</h2><p class="mute">Only players marked Here are paired. Round 1 is random, keeping siblings and schools apart where it can.</p>
-    <button class="main bigbtn" id="start" ${here >= 2 ? "" : "disabled"}>Close check-in and pair round 1 (${here} players)</button></div>
-  <datalist id="schl">${schoolList().map(x => `<option>${esc(x)}</option>`).join("")}</datalist>`;
+    <button class="main bigbtn" id="start" ${here >= 2 ? "" : "disabled"}>Close check-in and pair round 1 (${here} players)</button></div>`;
 }
 const schoolList = () => [...new Set([...S().players.map(p => p.school).filter(Boolean), ...(S().players.some(p => p.fake) ? Object.keys(PRACTICE_SCHOOLS) : [])])].sort();
 
@@ -169,7 +202,7 @@ function vRound() {
     ${t.final ? "" : `<div class="keypad"><input id="kb" type="number" inputmode="numeric" placeholder="Board" aria-label="Board number"><button data-kr="W">White won</button><button data-kr="D">Draw</button><button data-kr="B">Black won</button></div>`}</div>
     <div class="pills" style="margin-top:4px"><button data-fd="-1" class="${fdiv === -1 ? "on" : ""}">All divisions</button>${t.divs.map((d, i) => `<button data-fd="${i}" class="${fdiv === i ? "on" : ""}">${esc(d.name)}</button>`).join("")}<button id="fmiss" class="${fmiss ? "on" : ""}">Missing only</button></div>
     ${miss.length ? `<div class="missbar"><span class="mute">Missing:</span>${miss.map(m => `<button data-jump="${m.b}">${m.b}</button>`).join("")}</div>` : `<div class="okbox">All results in.${t.final ? "" : last ? " Ready for final standings." : " Ready to pair the next round."}</div>`}
-    ${lastLocked(doc) ? `<p class="mute" style="margin:4px 0 0">🔒 Last round: the TV and parents' page hide these results until you reveal them (TV tab > Awards).</p>` : ""}`;
+    ${lastLocked(doc) ? `<p class="mute" style="margin:4px 0 0">🔒 Last round: the TV and parents' page hide these results until you show the final standings (TV > Awards).</p>` : ""}`;
   t.divs.forEach((d, di) => {
     const R = d.rounds[t.round - 1]; if (!R) return;
     const P = pointsBefore(t, d), nm = id => esc(E.name(d, id));
@@ -205,37 +238,20 @@ function applyFilters() {
 function vStand() {
   if (!T()) return noT();
   const t = T(), tb = (t.tiebreaks || E.DEFAULT_TB).filter(x => x[1]).map(x => E.TB[x[0]]), tro = S().trophies;
-  return (t.final ? `<div class="okbox">Final standings. Gold rows = trophy places; "T" = exact tie to settle before awards.</div>` : `<p class="mute">Live, including results tapped this round${lastLocked(doc) ? " (only you see this; the TV and parents' page are frozen after round " + (t.round - 1) + ")" : ""}. Gold = trophy places.</p>`) +
+  return (t.final ? `<div class="okbox">Final standings. Gold rows = trophy places; "T" = exact tie to settle before awards.</div><div class="row"><button class="main" data-go="tv">🏆 Run the awards (TV tab)</button><button id="reveal">${doc.reveal ? "Hide final results from families again" : "Show final results to families now"}</button></div>` : `<p class="mute">Live, including results tapped this round${lastLocked(doc) ? " (only you see this; the TV and parents' page are frozen after round " + (t.round - 1) + ")" : ""}. Gold = trophy places.</p>`) +
     t.divs.map(d => {
-      const { St, ord, tie } = standings(t, d, false);
+      const { St, ord, lab, rank } = standings(t, d, false);
       return `<div class="card"><h2>${esc(d.name)}</h2><table><tr><th class="n">#</th><th>Player</th><th class="n">Pts</th><th class="n">Buchholz</th><th class="n">Wins</th></tr>
       ${ord.map((id, j) => { const p = d.players[id], out = p.withdrawnFrom && p.withdrawnFrom <= t.round;
-        return `<tr class="${j < tro && !out ? "tro" : ""}"><td class="n">${tie[j] ? "T" : ""}${j + 1}</td><td>${esc(E.name(d, id))}${out ? ' <span class="mute">(withdrew)</span>' : ""}<div class="mute">${esc(p.school || "No school")} · ${St[id].col.split("").map(c => c === "W" ? "⚪" : c === "B" ? "⚫" : "–").join("")}</div></td><td class="n"><b>${half(St[id].pts)}</b></td><td class="n">${half(St[id].bch)}</td><td class="n">${St[id].wins}</td></tr>`; }).join("")}</table>
+        return `<tr class="${rank[j] <= tro && !out ? "tro" : ""}"><td class="n">${lab[j]}</td><td>${esc(E.name(d, id))}${out ? ' <span class="mute">(withdrew)</span>' : ""}<div class="mute">${esc(p.school || "No school")} · ${St[id].col.split("").map(c => c === "W" ? "⚪" : c === "B" ? "⚫" : "–").join("")}</div></td><td class="n"><b>${half(St[id].pts)}</b></td><td class="n">${half(St[id].bch)}</td><td class="n">${St[id].wins}</td></tr>`; }).join("")}</table>
       <p class="mute">Ties broken by: ${tb.length ? tb.map(esc).join(", then ") : "nothing (shared places)"}. Circles = colors by round; – = bye.</p></div>`;
     }).join("");
-}
-
-// ---------- TV remote ----------
-function vTv() {
-  const screens = [["welcome", "Welcome"], ["find", "Find your name"], ["split", "Find + Pairings"], ["pairings", "Pairings"], ["standings", "Standings"], ["awards", "Awards title"]];
-  const t = T(), winners = t && t.final ? t.divs.map(d => { const { St, ord, tie } = standings(t, d, false); return { d, list: ord.filter(id => !(d.players[id].withdrawnFrom)).slice(0, S().trophies).map((id, j) => ({ id, place: j + 1, pts: St[id].pts, tie: tie[ord.indexOf(id)] })) }; }) : [];
-  return `<div class="card"><h2>TV screen</h2><p class="mute">The TV shows what you pick here. Open the TV link on the laptop connected by HDMI (More > Share links).</p>
-    <div class="screens" style="margin-top:8px">${screens.map(([k, l]) => `<button data-scr="${k}" class="${tv.screen === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
-  <div class="card"><h2>Countdown</h2><div class="pills">${[1, 2, 3, 5, 10, 15].map(m => `<button data-cd="${m}">${m} min</button>`).join("")}<button data-cd="0">Stop</button></div>${tv.cd > Date.now() ? `<p class="mute">Running: ends at ${new Date(tv.cd).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>` : ""}</div>
-  <div class="card"><h2>Message bar</h2><div class="row"><input id="tvmsg" value="${esc(tv.msg)}" placeholder="Pizza is in the cafeteria!" style="flex:1"><button id="tvmsgset">Show</button><button id="tvmsgclear">Clear</button></div></div>
-  <div class="card"><h2>Look and results</h2><div class="pills"><button data-theme="dark" class="${tv.theme === "dark" ? "on" : ""}">Dark (Winter night)</button><button data-theme="light" class="${tv.theme === "light" ? "on" : ""}">Light (bright rooms)</button></div>
-    <label style="margin-top:10px;display:flex;gap:8px;align-items:center"><input id="tvres" type="checkbox" ${tv.showRes ? "checked" : ""} style="width:auto;min-height:0"> Show results and live standings on the TV</label></div>
-  <div class="card"><h2>Awards</h2>${!t ? `<p class="mute">After the last round.</p>` : !t.final ? `<p class="mute">After the last round, tap Final standings on the Round tab. Winners show up here.</p>` : `
-    <div class="row"><button class="main" id="reveal">${doc.reveal ? "✓ Final standings revealed" : "Reveal final standings (TV + parents)"}</button>${doc.reveal ? `<button id="unreveal">Hide again</button>` : ""}</div>
-    <p class="mute">Spotlight one winner at a time, last place first. Tie notes are for you to announce.</p>
-    ${winners.map(w => `<h3 style="margin-top:12px">${esc(w.d.name)}</h3>${w.list.slice().reverse().map(x => `<div class="spot"><div><b>${x.place}. ${esc(E.name(w.d, x.id))}</b> <span class="mute">${half(x.pts)} pts${x.tie ? " · tied: check tiebreak" : ""}</span></div><button data-spot="${w.d.name}|${x.id}|${x.place}">Spotlight</button></div>`).join("")}`).join("")}
-    <button id="spotoff" style="margin-top:8px">Turn spotlight off</button>`}</div>`;
 }
 
 // ---------- More: fixes, share, checks, help ----------
 function vMore() {
   return `<div class="card"><h2>More</h2><div class="screens" style="margin-top:8px">
-    <button data-go="share" class="bigbtn">🔗 Share links</button><button data-go="fix" class="bigbtn">🛠 Fixes</button><button data-go="check" class="bigbtn">✓ Checks</button><button data-go="help" class="bigbtn">🆘 Something's wrong</button></div></div>
+    <button data-go="share" class="bigbtn">🔗 Share links</button><button data-go="fix" class="bigbtn">🛠 Fixes</button><button data-go="check" class="bigbtn">✓ Checks</button><button data-go="emcee" class="bigbtn">🎤 Emcee script</button><button data-go="look" class="bigbtn">🎨 App look</button><button data-go="help" class="bigbtn">🆘 Something's wrong</button><button id="chkupd" class="bigbtn">⟳ Check for updates</button></div><p class="mute" style="margin-bottom:0">Version ${F.APP_VERSION}</p></div>
     <div class="card"><h2>All tournaments</h2><p class="mute">Go back to your list to open another tournament or start a new one.</p><button id="home">My tournaments</button></div>`;
 }
 function playerOptions() {
@@ -246,11 +262,8 @@ function vFix() {
   if (!T()) return noT();
   const t = T(), nxt = t.round + 1, canNext = nxt <= t.rounds;
   return `<div class="card"><h2>A player</h2><label for="fp">Pick a player</label><select id="fp">${playerOptions()}</select>
-    <div class="row" style="margin-top:10px"><button id="wd">Withdraw</button><button id="unwd">Undo withdraw</button><button id="hb" ${canNext ? "" : "disabled"}>½-point bye in round ${nxt}</button></div>
+    <div class="row" style="margin-top:10px"><button id="xedit">Edit name or school</button><button id="wd">Withdraw</button><button id="unwd">Undo withdraw</button><button id="hb" ${canNext ? "" : "disabled"}>½-point bye in round ${nxt}</button></div>
     <p class="mute">Withdraw: if nobody in that division has a result yet this round, the division is re-paired now; otherwise they're out from round ${nxt}. Half-point byes: one per player, not in the last round (you'll be asked).</p></div>
-  <div class="card"><details><summary>Edit a player's name or school</summary><label for="xp">Player</label><select id="xp">${playerOptions()}</select>
-    <div class="grid2" style="margin-top:8px"><div><label for="xf">First name</label><input id="xf"></div><div><label for="xl">Last name</label><input id="xl"></div><div><label for="xs">School</label><input id="xs"></div></div>
-    <p class="mute">Leave a box empty to keep it.</p><button id="xsave">Save changes</button></details></div>
   <div class="card"><h2>Late arrival</h2><div class="grid2"><div><label for="lf">First name</label><input id="lf"></div><div><label for="ll">Last name</label><input id="ll"></div>
     <div><label for="ld">Division</label><select id="ld">${t.divs.map((d, i) => `<option value="${i}">${esc(d.name)}</option>`).join("")}</select></div><div><label for="ls">School</label><input id="ls"></div></div>
     <div class="row" style="margin-top:8px"><button id="late" ${canNext ? "" : "disabled"}>Add: plays from round ${nxt}, 0 points</button></div></div>
@@ -264,17 +277,23 @@ function vFix() {
     <div class="grid2" style="margin-top:10px"><div><label for="rd">Re-pair a division</label><select id="rd">${t.divs.map((d, i) => `<option value="${i}">${esc(d.name)}</option>`).join("")}</select></div><div style="align-self:end"><button id="repair">Re-pair (only before results)</button></div></div>
     <div class="row" style="margin-top:10px"><button id="undo">Undo round ${t.round} pairing</button><button id="clearres">Clear this round's results</button></div></div>`;
 }
+const link = o => base + "?" + new URLSearchParams(o).toString(), viewUrl = () => new URL("results.html?t=" + doc.id, base).href;
+function linkList() {
+  const m = (JSON.parse(localStorage.getItem("ct_my") || "[]")).find(x => x.tid === doc.id), k = m && m.keys; if (!k || !k.arb) return [["👪 Parents' page", viewUrl()]];
+  const dv = T() ? T().divs.map(d => d.name) : S().divs.map(d => d[0]);
+  return [["📺 TV (open on the TV laptop)", link({ t: doc.id, k: k.tv, r: "tv" })], ["👨‍⚖️ Arbiters, all divisions", link({ t: doc.id, k: k.arb, r: "arb" })], ...dv.map((n, i) => ["🔒 " + n + " results only", link({ t: doc.id, k: k.arb, r: "arb", d: i })]), ["👪 Parents' page", viewUrl()]];
+}
 function vShare() {
   const my = (JSON.parse(localStorage.getItem("ct_my") || "[]")).find(x => x.tid === doc.id), k = my ? my.keys : null;
   if (!k) return `<div class="card"><h2>Share links</h2><p class="mute">Links can only be made on a device that has your control link saved.</p></div>`;
-  const L = (params) => base + "?" + new URLSearchParams(params).toString();
+  const L = link;
   const divs = T() ? T().divs.map(d => d.name) : S().divs.map(d => d[0]);
   const box = (title, url, note, qr) => `<div class="card"><h2>${title}</h2><p class="mute">${note}</p><div class="linkbox"><code>${esc(url)}</code><button data-copy="${esc(url)}">Copy</button></div>${qr ? `<div class="qr">${qrSvg(url)}</div>` : ""}</div>`;
   return `${sync.mode === "local" ? `<div class="warnbox">The cloud isn't connected yet, so these links only work on this device. They'll work everywhere once Firebase is set up.</div>` : ""}
-    ${box("👨‍⚖️ Arbiters", L({ t: doc.id, k: k.arb, r: "arb" }), "Send this to Igor or Sherif. It opens their results page; they pick their division. Works on any phone, no sign-in.")}
+    ${box("👨‍⚖️ Arbiters", L({ t: doc.id, k: k.arb, r: "arb" }), "Send this to your arbiters. It opens their results page; they pick their division. Works on any phone, no sign-in.")}
     ${divs.map((n, i) => `<div class="linkbox"><span class="mute">${esc(n)} only</span><button data-copy="${esc(L({ t: doc.id, k: k.arb, r: "arb", d: i }))}">Copy</button></div>`).join("")}
     ${box("📺 TV", L({ t: doc.id, k: k.tv, r: "tv" }), "Open on the laptop connected to the TV or projector, then full screen (F11, or F in the installed app).")}
-    ${box("👪 Parents and players", L({ t: doc.id, r: "view" }), "View-only pairings and standings, first names and last initials. Put the QR on the TV and the welcome sign.", true)}
+    ${box("👪 Parents and players", viewUrl(), "View-only pairings, standings and every player's games, first names and last initials. Put the QR on the TV and the welcome sign.", true)}
     ${box("🎛 Your control link", L({ t: doc.id, k: k.owner }), "Full control. Keep it private. Open it on your laptop to control from there too.")}
     <div class="card"><h2>Turn off arbiter and TV links</h2><p class="mute">If a link got forwarded, this makes new arbiter and TV links. Old ones stop working right away. Your control link stays the same.</p><button id="rotate">Make new arbiter and TV links</button></div>`;
 }
@@ -317,6 +336,16 @@ function bind() {
   const s = S();
   // setup
   [["tname", "name"], ["torg", "org"], ["tdate", "date"], ["tvenue", "venue"], ["tstart", "start"]].forEach(([id, k]) => on(id, e => { s[k] = e.target.value; doc.rev++; saveLocal(); pushState(); }, "change"));
+  [["xthx", "thanks"], ["xnt", "nextText"], ["xnu", "nextUrl"]].forEach(([id, k]) => on(id, e => { s[k] = e.target.value.trim(); commit("details", k); }, "change"));
+  on("xmin", e => { s.roundMin = +e.target.value || 25; commit("round timer", s.roundMin); }, "change");
+  on("xmd", e => { s.medals.on = e.target.value === "1"; commit("medals", s.medals.on); }, "change"); [["xmg", "gold"], ["xms", "silver"]].forEach(([id, k]) => on(id, e => { s.medals[k] = +e.target.value || 0; commit("medals", k); }, "change"));
+  // emcee, look, updates
+  $$("[data-em]").forEach(b => b.onclick = () => { emI = +b.dataset.em; emEdit = false; render(); scrollTo(0, 0); const o = $("#emp .on"); if (o) o.scrollIntoView({ block: "nearest", inline: "center" }); });
+  on("emedit", () => { emEdit = true; render(); }); on("emcancel", () => { emEdit = false; render(); });
+  on("emsave", () => { s.cards[emI] = $("#emt").value.trim(); emEdit = false; commit("emcee card", emI); }); on("emreset", () => { delete s.cards[emI]; emEdit = false; commit("emcee card reset", emI); });
+  $$("[data-emd]").forEach(i => i.onchange = () => { s.emcee[i.dataset.emd] = i.value.trim(); commit("emcee details", i.dataset.emd); }); on("emcopy", () => copyText(EM.all(doc)));
+  if (view === "look") Look.bind(render);
+  on("chkupd", () => window.CTUPDATE && window.CTUPDATE(true));
   on("trounds", e => { s.rounds = +e.target.value; commit("rounds", s.rounds); }, "change");
   on("ttro", e => { s.trophies = +e.target.value; commit("trophies", s.trophies); }, "change");
   on("thide", e => { s.hideLast = e.target.value === "1"; commit("surprise last round", s.hideLast); }, "change");
@@ -325,7 +354,7 @@ function bind() {
   $$("[data-move]").forEach(x => x.onchange = () => { const p = s.players.find(y => y.id === x.dataset.move); p.div = +x.value; commit("moved player", p.first); });
   $$("[data-by]").forEach(b => b.onclick = () => { if (s.by === b.dataset.by) return; s.by = b.dataset.by; s.divs = s.by === "age" ? [["Ages 5-7", 5, 7], ["Ages 8-10", 8, 10], ["Ages 11+", 11, 20]] : clone(PRESETS.three[1]); s.players.forEach(p => delete p.div); commit("divide by", s.by); });
   $$("[data-pre]").forEach(b => b.onclick = () => { s.by = PRESETS[b.dataset.pre][0]; s.divs = clone(PRESETS[b.dataset.pre][1]); s.players.forEach(p => delete p.div); commit("division preset", b.dataset.pre); });
-  $$("[data-even]").forEach(b => b.onclick = () => act("even split", () => { evenSplit(s, +b.dataset.even); return "Split into " + b.dataset.even + " divisions as evenly as possible"; }));
+  $$("[data-even]").forEach(b => b.onclick = () => act("even split", () => { applyEven(s, +b.dataset.even); return "Split into " + b.dataset.even + " divisions as evenly as possible"; }));
   $$("[data-dn]").forEach(i => i.onchange = () => { s.divs[+i.dataset.dn][0] = i.value.trim() || "Division " + (+i.dataset.dn + 1); commit("division name"); });
   $$("[data-dl]").forEach(i => i.onchange = () => { s.divs[+i.dataset.dl][1] = +i.value; commit("division range"); });
   $$("[data-dh]").forEach(i => i.onchange = () => { s.divs[+i.dataset.dh][2] = +i.value; commit("division range"); });
@@ -343,33 +372,33 @@ function bind() {
   on("sortby", () => { s.sortBy = s.sortBy === "last" ? "first" : "last"; commit("sort letters", s.sortBy); });
   $$("[data-az]").forEach(b => b.onclick = () => document.getElementById("L_" + b.dataset.az)?.scrollIntoView({ block: "start" }));
   $$("[data-in]").forEach(b => b.onclick = () => { const p = s.players.find(x => x.id === b.dataset.in); p.here = !p.here; commit(p.here ? "check in" : "un-check", p.first + " " + p.last); if (p.here) toast(p.first + " " + p.last + " checked in", () => { p.here = false; commit("undo check-in", p.first); }); });
-  $$("button[data-sch]").forEach(b => b.onclick = () => { editSchool = b.dataset.sch; render(); $("#schin")?.focus(); });
-  $$("[data-schsave]").forEach(b => b.onclick = () => { const p = s.players.find(x => x.id === b.dataset.schsave), v = $("#schin").value.trim(); if (v) { p.school = v; p.district = PRACTICE_SCHOOLS[v] || p.district || ""; } editSchool = null; commit("school", p.first); });
-  $$("[data-edit]").forEach(b => b.onclick = () => { editP = b.dataset.edit; editSchool = null; render(); $("#ef")?.focus(); });
-  $$("[data-ecancel]").forEach(b => b.onclick = () => { editP = null; render(); });
-  $$("[data-esave]").forEach(b => b.onclick = () => { const p = s.players.find(x => x.id === b.dataset.esave), f = $("#ef").value.trim(), l = $("#el").value.trim(); if (!f || !l) return toast("First and last name can't be empty");
-    Object.assign(p, { first: f, last: l, grade: Math.max(0, Math.min(12, +$("#eg").value || 0)), age: +$("#ea").value || p.age, school: $("#es").value.trim() }); editP = null; commit("edited player", f + " " + l); toast("Saved " + f + " " + l); });
-  $$("[data-edel]").forEach(b => b.onclick = async () => { const p = s.players.find(x => x.id === b.dataset.edel); if (await ask("Remove " + p.first + " " + p.last + " from the list?", ["Remove", "Keep"]) !== 0) return; s.players = s.players.filter(x => x !== p); editP = null; commit("removed player", p.first + " " + p.last); });
-  on("impread", async () => {
+  const DV = () => s.divs.map(([n], i) => [i, n]);
+  function edit(p, save, divs = DV(), remove) { openSheet(p, { title: p.id ? "Edit player" : "Add a player", divs, by: s.by, schools: schoolList(), save, remove }); }
+  const put = (p, v) => { if (v.div === null) delete v.div, delete p.div; if (v.school !== p.school) p.district = PRACTICE_SCHOOLS[v.school] || ""; if (v.last !== p.last || v.school !== p.school) p.fam = ""; Object.assign(p, v); };
+  $$("[data-edit]").forEach(b => b.onclick = () => { const p = s.players.find(x => x.id === b.dataset.edit); edit(p, v => { put(p, v); commit("edited player", p.first + " " + p.last); toast("Saved " + p.first + " " + p.last); }, DV(),
+    async () => { if (await ask("Remove " + p.first + " " + p.last + " from the list?", ["Remove", "Keep"]) !== 0) return; closeSheet(); s.players = s.players.filter(x => x !== p); commit("removed player", p.first + " " + p.last); }); });
+  const add = here => edit({ school: "" }, v => { const p = { id: "w" + Date.now().toString(36), district: "", fam: "", here }; put(p, v); s.players.push(p); commit(here ? "walk-in" : "added player", p.first + " " + p.last); toast(p.first + " " + p.last + (here ? " added and checked in" : " added")); });
+  on("walkin", () => add(true)); on("addp", () => add(false));
+  const readList = async file => {
     impMsg = ""; imp = null;
+    const say = t => { impBusy = t; const e = $("#impbusy"); if (e && t) e.textContent = t; else render(); };
     try {
-      const file = $("#impfile").files[0]; let text = $("#imptxt").value;
-      if (file && /^image\//.test(file.type)) throw new Error("Pictures can't be read here yet. Send it to Claude and paste the list back here.");
-      if (file) { toast("Reading " + file.name + "…"); text = /pdf$/i.test(file.name) || file.type === "application/pdf" ? await pdfText(file) : await file.text(); }
-      if (!text.trim()) throw new Error("Pick a file or paste a list first.");
-      imp = parseList(text, schoolList()); if (!imp.length) throw new Error("No names found. Try pasting the list as text.");
-      F.log("read list", imp.length + " rows");
+      let text = file ? "" : $("#imptxt").value;
+      if (file) { say("Reading " + file.name + "…"); text = await fileText(file, n => say("Reading the picture… " + n + "%")); }
+      if (!text.trim()) throw new Error(file ? "No text found in that file. Try a sharper photo, straight from above." : "Paste a list first.");
+      imp = parseList(text, schoolList()); if (!imp.length) { imp = null; throw new Error("No names found. Try pasting the list as text."); }
+      F.log("read list", (file ? file.name.split(".").pop() : "pasted") + ", " + imp.length + " rows");
     } catch (e) { impMsg = e.message; F.log("import failed", e.message); }
-    render();
-  });
+    impBusy = ""; render();
+  };
+  on("impread", () => readList(null)); ["impfile", "impcam"].forEach(i => on(i, e => e.target.files[0] && readList(e.target.files[0]), "change"));
   $$("[data-impon]").forEach(c => c.onchange = () => { imp[+c.dataset.impon].on = c.checked; render(); });
   on("impswap", () => { imp.forEach(r => [r.first, r.last] = [r.last, r.first]); render(); });
   on("impcancel", () => { imp = null; impMsg = ""; render(); });
-  const doImport = replace => { const rows = imp.filter(r => r.on).map((r, i) => ({ id: "i" + Date.now().toString(36) + i, first: r.first, last: r.last, grade: r.grade ?? 0, age: r.age ?? (r.grade != null ? r.grade + 5 : null), school: r.school, district: "", fam: "", here: false }));
+  const doImport = replace => { const rows = imp.filter(r => r.on).map((r, i) => ({ id: "i" + Date.now().toString(36) + i, first: r.first, last: r.last, grade: r.grade, age: r.age, school: r.school, district: "", fam: "", here: false }));
     s.players = replace ? rows : s.players.concat(rows); imp = null; commit(replace ? "replaced list" : "imported", rows.length + " players"); toast(rows.length + " players " + (replace ? "loaded" : "added")); };
   on("impadd", () => doImport(false));
   on("imprep", async () => { if (await ask("Replace all " + s.players.length + " players with the imported list?", ["Replace", "Cancel"]) === 0) doImport(true); });
-  on("walkin", () => { const f = $("#wf").value.trim(), l = $("#wl").value.trim(); if (!f || !l) return toast("Type a first and last name"); const g = Math.max(0, Math.min(12, +$("#wg").value || 0)); s.players.push({ id: "w" + Date.now().toString(36), first: f, last: l, grade: g, age: g + 5, school: $("#ws").value.trim(), district: "", fam: "", here: true }); commit("walk-in", f + " " + l); toast(f + " " + l + " added and checked in"); });
   on("ci90", () => { s.players.forEach(p => p.here = Math.random() < .9); commit("practice check-in 90%"); });
   on("ciall", () => { s.players.forEach(p => p.here = true); commit("practice check-in all"); });
   on("cireset", () => { s.players.forEach(p => p.here = false); commit("reset check-in"); });
@@ -394,19 +423,8 @@ function bind() {
   $$("[data-jump]").forEach(b => b.onclick = () => { fq = ""; fdiv = -1; fmiss = false; render(); const el = document.getElementById("B_" + b.dataset.jump); if (el) { el.scrollIntoView({ block: "start", behavior: "smooth" }); el.classList.add("hit"); } });
   on("randres", () => act("practice random results", () => { let n = 0; T().divs.forEach(d => d.rounds[T().round - 1].boards.forEach(x => { if (!x.r) { const u = Math.random(); x.r = u < .46 ? "W" : u < .9 ? "B" : "D"; x.at = Date.now(); x.by = me; n++; } })); return n + " random results filled"; }));
   on("pair", () => act("paired round " + (T().round + 1), () => { F.snapshot(doc, "End of round " + T().round); E.pairNext(T()); fq = ""; fmiss = false; window.scrollTo(0, 0); watchResults(); F.snapshot(doc, "Round " + T().round + " paired"); return "Round " + T().round + " paired"; }));
-  on("finish", () => act("final standings", () => { F.snapshot(doc, "End of round " + T().round); T().final = true; view = "stand"; return "Final standings. Reveal them from the TV tab during awards."; }));
-  // TV remote
-  $$("[data-scr]").forEach(b => b.onclick = () => setTv({ screen: b.dataset.scr, spot: null }));
-  $$("[data-cd]").forEach(b => b.onclick = () => setTv({ cd: +b.dataset.cd ? Date.now() + b.dataset.cd * 60000 : 0 }));
-  on("tvmsgset", () => setTv({ msg: $("#tvmsg").value.trim() }));
-  on("tvmsgclear", () => setTv({ msg: "" }));
-  $$("[data-theme]").forEach(b => b.onclick = () => setTv({ theme: b.dataset.theme }));
-  on("tvres", e => setTv({ showRes: e.target.checked }), "change");
-  on("reveal", () => { doc.reveal = true; commit("revealed final standings"); setTv({ screen: "standings", spot: null }); });
-  on("unreveal", () => { doc.reveal = false; commit("hid final standings"); });
-  $$("[data-spot]").forEach(b => b.onclick = () => { const [dn, id, place] = b.dataset.spot.split("|"), d = T().divs.find(x => x.name === dn), { St } = standings(T(), d, false), p = d.players[id];
-    setTv({ screen: "spot", spot: { name: p.first + " " + p.last, school: p.school || "", div: dn, place: +place, pts: St[id].pts } }); });
-  on("spotoff", () => setTv({ screen: "awards", spot: null }));
+  on("finish", () => act("final standings", () => { F.snapshot(doc, "End of round " + T().round); T().final = true; view = "stand"; return "Final standings. Run the awards from the TV tab."; }));
+  on("reveal", () => { doc.reveal = !doc.reveal; if (!doc.reveal) { delete tv.unveil; sync.set("tv", tv).catch(() => {}); } commit(doc.reveal ? "revealed final standings" : "hid final standings"); toast(doc.reveal ? "Families can see the final results" : "Hidden again"); });
   // more / fixes
   on("home", () => { location.href = base; });
   const sel = id => { const v = $("#" + id).value.split("|"); return { di: +v[0], id: v[1], d: T().divs[+v[0]], p: T().divs[+v[0]].players[v[1]] }; };
@@ -427,16 +445,11 @@ function bind() {
     p.hbyeRounds = p.hbyeRounds || [];
     if (p.hbyeRounds.includes(r)) return toast("Already has a ½-point bye that round");
     if (p.withdrawnFrom) return toast(p.first + " is withdrawn");
-    if (r === T().rounds && await ask("No half-point byes in the last round, unless Igor allows it. Allow anyway?", ["Igor allows it", "Cancel"]) !== 0) return;
-    if (p.hbyeRounds.length && await ask(p.first + " already had one. A second one only if Igor allows it. Allow?", ["Igor allows it", "Cancel"]) !== 0) return;
+    if (r === T().rounds && await ask("No half-point byes in the last round, unless the chief arbiter allows it. Allow anyway?", ["Allowed", "Cancel"]) !== 0) return;
+    if (p.hbyeRounds.length && await ask(p.first + " already had one. A second one only if the chief arbiter allows it. Allow?", ["Allowed", "Cancel"]) !== 0) return;
     p.hbyeRounds.push(r); commit("half-point bye", p.first + " round " + r); toast(`${p.first} ${p.last}: ½-point bye in round ${r}`);
   });
-  on("xp", () => { const { p } = sel("xp"); $("#xf").placeholder = p.first; $("#xl").placeholder = p.last; $("#xs").placeholder = p.school || "School"; }, "change");
-  on("xsave", () => act("edited player", () => { const { p } = sel("xp"), f = $("#xf").value.trim(), l = $("#xl").value.trim(), sc = $("#xs").value.trim();
-    if (!f && !l && !sc) throw new Error("Type a change first.");
-    if (f) p.first = f; if (l) p.last = l; if (sc) p.school = sc;
-    const sp = s.players.find(x => x.id === p.id); if (sp) Object.assign(sp, { first: p.first, last: p.last, school: p.school });
-    return "Saved " + p.first + " " + p.last; }));
+  on("xedit", () => { const { p } = sel("fp"); edit(p, v => { const old = names(T()).full[p.id]; Object.assign(p, v); const sp = s.players.find(x => x.id === p.id); if (sp) Object.assign(sp, v); commit("edited player", old + " → " + p.first + " " + p.last); toast("Saved " + p.first + " " + p.last); }, null); });
   on("late", () => act("late arrival", () => { const f = $("#lf").value.trim(), l = $("#ll").value.trim(); if (!f || !l) throw new Error("Type a first and last name");
     const d = T().divs[+$("#ld").value], id = "L" + Date.now().toString(36);
     d.players[id] = { id, first: f, last: l, grade: 0, age: 0, school: $("#ls").value.trim(), district: "", fam: "", joinRound: T().round + 1 };
@@ -465,9 +478,9 @@ function bind() {
   // help
   on("report", () => { const txt = F.report(doc, { role: "director", sync: sync.mode + (sync.online ? "" : " (offline)"), problem: $("#prob").value.trim() }); copyText(txt, $("#repout")); F.log("copied report"); });
   $$("[data-snap]").forEach(b => b.onclick = async () => { const sn = F.snapshots(doc.id)[+b.dataset.snap]; if (await ask(`Go back to "${sn.label}"? Anything after that is undone (a copy of now is saved first).`, ["Go back", "Cancel"]) !== 0) return;
-    F.snapshot(doc, "Before going back"); const rev = doc.rev; doc = sn.doc; doc.rev = rev + 1; clearRoundResults(); watchResults(); commit("restored snapshot", sn.label); toast("Back to: " + sn.label); });
+    F.snapshot(doc, "Before going back"); const rev = doc.rev; doc = fixDoc(sn.doc); doc.rev = rev + 1; clearRoundResults(); watchResults(); commit("restored snapshot", sn.label); toast("Back to: " + sn.label); });
   on("loadfix", async () => { try { const d = F.parseFixed($("#fixin").value); if (d.id !== doc.id && await ask("This data is from a different tournament. Load it here anyway?", ["Load it", "Cancel"]) !== 0) return;
-    F.snapshot(doc, "Before loading a fixed copy"); const rev = doc.rev; doc = d; doc.id = doc.id || d.id; doc.rev = rev + 1; clearRoundResults(); watchResults(); commit("loaded fixed copy"); toast("Fixed copy loaded and checked"); } catch (e) { toast(e.message); } });
+    F.snapshot(doc, "Before loading a fixed copy"); const rev = doc.rev; doc = fixDoc(d); doc.id = doc.id || d.id; doc.rev = rev + 1; clearRoundResults(); watchResults(); commit("loaded fixed copy"); toast("Fixed copy loaded and checked"); } catch (e) { toast(e.message); } });
   on("sectest", async () => { $("#secout").innerHTML = `<p class="mute">Testing…</p>`; const r = await selfTest(doc.id); F.log("security test", r.map(x => x.ok).join(","));
     $("#secout").innerHTML = r.map(x => `<p>${x.ok === null ? "•" : x.ok ? "✅" : "❌"} ${esc(x.test)}${x.ok === false ? ` <b>(problem: ${esc(x.detail)})</b>` : ""}</p>`).join(""); });
 }

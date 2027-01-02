@@ -3,6 +3,7 @@ import { $, esc, initToast, toast, ask, copyText } from "./ui.js";
 import { newDoc } from "./model.js";
 import { openSync, randomKey, cloudReady } from "./sync.js";
 import * as F from "./failsafe.js";
+import * as Look from "./look.js";
 
 const P = new URLSearchParams(location.search), tid = P.get("t"), key = P.get("k"), role = P.get("r") || (tid ? "director" : "home"), div = P.get("d");
 const base = location.origin + location.pathname;
@@ -10,7 +11,7 @@ const my = () => { try { return JSON.parse(localStorage.getItem("ct_my")) || [];
 const saveMy = L => { try { localStorage.setItem("ct_my", JSON.stringify(L)); } catch (e) {} };
 let getCurrent = () => ({ doc: null, role, sync: null });
 
-initToast();
+Look.apply(); initToast();
 F.installCrashCatcher(e => {
   const c = $("#crash");
   c.innerHTML = `<b>Something went wrong.</b> Your data is saved. Tap below and paste it to Claude.<div class="mute" style="color:#ffd9d6;font-size:13px;margin-top:4px">${esc(e.msg)}</div><div class="row"><button id="crcopy">Copy for Claude</button><button id="crclose">Dismiss</button></div>`;
@@ -20,12 +21,13 @@ F.installCrashCatcher(e => {
 });
 F.log("opened", role);
 
+const viewer = () => new URL("results.html?t=" + encodeURIComponent(tid), base).href;
 async function main() {
   if (role === "home") return home();
-  if (role === "view") { const { startViewer } = await import("./views.js"); return startViewer(tid); }
+  if (role === "view") return location.replace(viewer());
   const sync = await openSync(tid, key);
   try { await sync.join(); } catch (e) { F.log("join refused", e.message); return dead(); }
-  if (role === "tv") { const { startTv } = await import("./tv.js"); return startTv({ sync, viewerUrl: base + "?" + new URLSearchParams({ t: tid, r: "view" }) }); }
+  if (role === "tv") { const { startTv } = await import("./tv.js"); return startTv({ sync, viewerUrl: viewer() }); }
   if (role === "arb") { const { startArbiter } = await import("./views.js"); getCurrent = () => ({ doc: null, role: "arbiter", sync }); return startArbiter({ sync, div: div == null || div === "" ? null : +div }); }
   // director (control link)
   let L = my(), m = L.find(x => x.tid === tid);
@@ -45,16 +47,19 @@ function dead() {
   $("#app").innerHTML = `<div class="card"><h2>This link doesn't work</h2><p class="mute">It may have been turned off or copied wrong. Ask the tournament director for a new link.</p></div>`;
 }
 
+function lookPage() { $("#app").innerHTML = `<button id="bk" style="margin-top:12px">‹ Back</button>` + Look.view(); $("#bk").onclick = home; Look.bind(lookPage); }
 function home() {
-  $("#nav").style.display = "none"; document.body.style.paddingBottom = "20px";
+  $("#nav").style.display = "none"; document.body.classList.add("nonav");
   $("#ttl").textContent = "Chess Tournament"; $("#status").textContent = cloudReady() ? "Cloud connected" : "This device only (cloud not set up yet)";
   const L = my();
   $("#app").innerHTML = `<div class="card home"><h2>Your tournaments</h2>${L.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
     <button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button></div>
   <div class="card"><h2>Got a link from the director?</h2><p class="mute">Just open it. Arbiter, TV and parents' links go straight to the right page.</p></div>
+  <div class="card"><h2>App look</h2><p class="mute">Colors, light or dark, layout, text size and the home screen icon.</p><button id="look">🎨 Change the look</button></div>
   <div class="card"><h2>Put it on your home screen</h2><p class="mute">iPhone: Safari > Share > Add to Home Screen. Android: Chrome menu > Install app. It then opens like an app, full screen.</p></div>
   <div class="card"><details><summary>Remove a tournament from this phone</summary>${L.map(x => `<div class="spot"><span>${esc(x.name)}</span><button data-del="${esc(x.tid)}">Remove</button></div>`).join("") || `<p class="mute">Nothing to remove.</p>`}<p class="mute">Removes it from this list only. Keep a copy of the control link if you might need it again.</p></details></div>
-  <p class="mute" style="text-align:center">Version ${F.APP_VERSION}</p>`;
+  <p class="mute" style="text-align:center">Version ${F.APP_VERSION} · <button id="chk" class="lk">Check for updates</button></p>`;
+  $("#look").onclick = lookPage; $("#chk").onclick = () => window.CTUPDATE(true);
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const m = my().find(x => x.tid === b.dataset.open); location.href = base + "?" + new URLSearchParams({ t: m.tid, k: m.keys.owner }); });
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (await ask("Remove this tournament from this phone's list?", ["Remove", "Cancel"]) !== 0) return; saveMy(my().filter(x => x.tid !== b.dataset.del)); home(); });
   $("#new").onclick = async () => {
@@ -69,14 +74,34 @@ function home() {
   };
 }
 
-// updates: a new version waits until you choose to load it (never mid-tournament by surprise)
-if ("serviceWorker" in navigator && location.protocol === "https:") {
-  navigator.serviceWorker.register("sw.js").then(reg => {
-    const offer = w => { const b = $("#upd"); b.hidden = false; b.onclick = async () => { const c = getCurrent(); if (c.doc && c.doc.T && !c.doc.T.final && await ask("A tournament is in progress. Update now anyway? (Your data is saved.)", ["Update now", "Later"]) !== 0) return; w.postMessage("skip"); }; };
-    if (reg.waiting) offer(reg.waiting);
+// Updates: the phone fetches a new version in the background, then asks. It never switches by itself, so nothing changes mid-tournament.
+const say = t => toast(t);
+async function offer(w) {
+  let n = {}; try { n = await (await fetch("whatsnew.json?" + Date.now(), { cache: "no-store" })).json(); } catch (e) {}
+  const b = $("#updbar"), c = getCurrent(), busy = c.doc && c.doc.T && !c.doc.T.final; b.hidden = false;
+  b.innerHTML = `<div><b>Update ready${n.version ? ": version " + esc(n.version) : ""}</b>${(n.notes || []).length ? `<ul>${n.notes.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${busy ? `<p>A tournament is running. Your data is safe either way, but it's best to update after the event.</p>` : ""}</div><div class="row"><button id="updgo">Update now</button><button id="updno">Later</button></div>`;
+  $("#updgo").onclick = () => { $("#updgo").textContent = "Updating…"; w.postMessage("skip"); }; $("#updno").onclick = () => { b.hidden = true; };
+}
+window.CTUPDATE = async manual => { if (manual) say("Updates load by themselves when you reopen this page"); };
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && role !== "view") {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+    const had = !!navigator.serviceWorker.controller;
+    if (reg.waiting && had) offer(reg.waiting);
     reg.addEventListener("updatefound", () => { const w = reg.installing; w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) offer(w); }); });
-    let reloaded = false; navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded) { reloaded = true; location.reload(); } });
+    let reloaded = false; navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+    window.CTUPDATE = async manual => {
+      try { await reg.update(); if (reg.waiting) return offer(reg.waiting); if (reg.installing) return manual && say("Downloading the update…"); if (manual) say("You're up to date (version " + F.APP_VERSION + ")"); }
+      catch (e) { if (manual) say("Couldn't check. Are you online?"); }
+    };
+    // apps on the home screen stay open for days: look again whenever it comes back to the front, and every hour
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) window.CTUPDATE(false); }); setInterval(() => window.CTUPDATE(false), 36e5);
   }).catch(e => F.log("offline support unavailable", e.message));
+}
+// on phones, hide the bottom tabs while the keyboard is up and keep the field you're typing in visible
+if (matchMedia("(pointer:coarse)").matches) {
+  const typing = e => /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(checkbox|radio|file|range|button)$/.test(e.target.type);
+  addEventListener("focusin", e => { if (!typing(e)) return; document.body.classList.add("kb"); if (!e.target.closest("#psheet,.sticky")) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 320); });
+  addEventListener("focusout", () => setTimeout(() => { const a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) document.body.classList.remove("kb"); }, 60));
 }
 
 main().catch(e => F.recordError("start", e));

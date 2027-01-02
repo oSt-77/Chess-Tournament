@@ -1,0 +1,72 @@
+[
+ {
+  "t": "While players arrive",
+  "w": "Every few minutes during check-in",
+  "x": "Welcome! Please check in at the table\nThen grab a seat in {seating_area}. Round 1 starts at {start_time}.\n\nFirst tournament? Welcome!\nFind your name on the TV, find your board number on the table, raise your hand when your game is done."
+ },
+ {
+  "t": "Welcome and hype",
+  "w": "TV on \"Check your group\" before you start. Read the first line word for word, then look up and smile.",
+  "x": "Good morning, chess players! Welcome to the {name}, hosted by {organizer}!\n{staff_line}\n\nFirst things first: find your name on the TV\nNot up there, or in the wrong group for your age? Walk to the check-in table right now. Everyone else, stay with me.\nParents, the same list is on your phone: scan the QR code, Groups tab.\n\n{players} players, {sections} {sw}s, {rounds} rounds\nOur {sw}s today: {groups}.\n\nRaise your hand if this is your very first tournament\n(Pause.) Everybody, give them a big round of applause! Every grandmaster had a first tournament, and it looked exactly like this.\n\nRaise your hand if you've played with us before\nWelcome back, experienced players!"
+ },
+ {
+  "t": "How it works",
+  "w": "About 1 minute",
+  "x": "Swiss tournament: nobody gets knocked out\nEveryone plays all {rounds} rounds.\n\nToday's plan: {rounds} rounds, pizza {pizza_time}, awards {awards_time}\nWe'll speed up or slow down as we go, so listen for updates.\n\nWin {win}, draw {draw}, loss 0\nLosses are where you learn the most.\n\nYou play someone with about the same score\nLose, and the next game gets a little easier. Win, and it gets harder. That's the fun part.\n\nThe computer makes the pairings\nYou might play a friend or a teammate. That's tournament chess: play your best, shake hands after.\n\nByes: a free win when you sit out\nOdd number in a {sw}? One player sits out a round and still gets {bye} point. Nobody gets two.\nComing late or leaving early? Tell a coach BEFORE. Tell us ahead and a missed round is worth {hbye} point. No notice is 0.\n\nTies: {ties}\nBuchholz = the scores of everyone you played. Beat tough players, place higher. Still tied for a trophy? A quick playoff.\n\nAll these rules are on the parents' page\nScan the QR code on the TV any time to look them up again."
+ },
+ {
+  "t": "Rules, fast",
+  "w": "About 30 seconds",
+  "x": "Touch move\nTouch it, move it. Think with your eyes, not your fingers.\n\nNeed help, or game over? Raise your hand and keep it up\nA chess coach (arbiter) comes to you. Game over: shake hands, both players stay and say who won, reset the board, then quiet walking feet to {waiting_area}. No talking during games.\n\nWatch the timer on the TV: {round_minutes} minutes\nWhen it hits zero, coaches bring clocks: about {clock_minutes} minutes to finish, depending on how the day is going. Extra time depends on the position. We stay flexible so everyone gets lunch and awards on time."
+ },
+ {
+  "t": "Families",
+  "w": "Right after the rules",
+  "x": "Parents and families wait in {parent_area}\nCome back between rounds and for awards.\n\nScan the QR code on the TV\nPairings and results live on your phone. Tap your child's name to see every game."
+ },
+ {
+  "t": "Send-off, round 1",
+  "w": "First ask the check-in table \"all fixed?\", then tap Close check-in to pair round 1. After \"begin\": TV tab > Round timer > Start.",
+  "x": "Find your name on the TV. Your board number is on the table.\nWhite sits on the side with the white pieces. White square in your bottom right corner.\n\nBefore we start: have fun, learn something, play your best\nLock in and focus. Take your time and check every move before you touch a piece. Win or learn, you'll leave a better player today.\n\nLook your opponent in the eye, shake hands, say good luck\nReady? 3, 2, 1, shake hands. You may begin!"
+ },
+ {
+  "t": "Between rounds",
+  "w": "Wait a moment for quiet, then one line. Under 30 seconds. Start the {round_minutes}:00 timer after \"begin\".",
+  "x": "Round 2\nPairings are up! Some of you won, some of you learned. Both are good. Find your board.\n\nRound 3\nHalfway point! This is where the standings take shape. Breathe, take your time, check every move.\n\nRound 4\nTwo rounds left. Every half point matters now. Play the board, not the score.\n\nIf your group finishes early, your next round may start while others play\nCheck the TV for YOUR group. Everyone else: quiet feet, games are still going.\n\nBye this round: ________ (free win, {bye} point)\nTwo byes in different groups? They can play a fun game at a spare board; it's not scored. Otherwise wait in {waiting_area}.\n\nStart lines to rotate\nShake hands, good luck, you may begin!\nQuiet hands, busy brains. Begin!\nProtect your king, love your pawns. Begin!\nThe best move is the one you double-checked. Begin!"
+ },
+ {
+  "t": "While the last games finish",
+  "w": "Keep the room calm",
+  "x": "Puzzle on the TV!\nKnow the answer? Whisper it to a coach. I'll reveal it before the next round.\n\nTrivia\nWhich piece can never move backward? (The pawn.) Which piece can jump? (The knight.)\n\nRaise your hand if you've ever lost your queen\nMe too. Every great player has.\n\nGolf clap for the players still battling\nQuiet clapping, golf style."
+ },
+ {
+  "t": "Pizza break",
+  "w": "After round {pizza_after}. Our goal: eat around noon.",
+  "x": "Pizza is ready in {pizza_area}!\nPieces stay in the hall. Chess and marinara don't mix.\n\nParents, you're our handwashing arbiters\n\nBack at __ for round __\nFull tummies, sharper minds. Let's play!\n\nPuzzle on the TV while you eat\nSolve it with your friends. Answer before round __."
+ },
+ {
+  "t": "Final round",
+  "w": "Before the last round",
+  "x": "Final round! Trophies can come down to this one game\nWhatever happens, be proud of what you did today.\n\nResults are a surprise until the awards\nThe TV won't show who won this round. Hear it all at the ceremony!\n\nShake hands, good luck, begin!"
+ },
+ {
+  "t": "Delivery tips (just for you)",
+  "w": "Skim in the morning. Nobody else sees this card.",
+  "x": "Know your first sentence by heart\nSay the opening line word for word. Once it's out, the rest flows.\n\nRead only the bold line, then look up\nSay it in your own words. The small text is backup, not a script.\n\nWait for quiet, then breathe out\nStand still and smile until the room settles. One slow breath out (in for 4, out for 6) before you start.\n\nGo slower than feels natural\nBig room, young ears. Pause after each point.\n\nLook at different corners of the room\nKids match your energy. Smile and they relax too.\n\nLost your place? Glance down, read the next bold line\nNobody knows the script. Running late? Skip a point."
+ },
+ {
+  "t": "Awards: build up",
+  "w": "Everyone sits up front. Wait for quiet.",
+  "x": "Parents, phones out: you'll want pictures\n\nCelebrate the day\n{rounds} rounds, {players} players. Every one of you sat down, shook hands and played your best. That takes courage. Give yourselves a big round of applause!\n\nStats moment: pick 3 from the Awards page\nPerfect scores, comeback kids, schools represented.\n\nThank the families\n{thanks}\n\nSportsmanship moment (optional)\nName one kind thing you saw today, without naming who lost.\n\nStandings stay on the TV after the trophies\nParents, take your pictures then. They're on your phone too through the QR code."
+ },
+ {
+  "t": "Awards: pay off",
+  "w": "Smallest division first. Medals, then trophies 5th to 1st. Tap each name on TV > Awards.",
+  "x": "Medals, by points\nCome up, get your medal, stay for a photo. Name, clap, next.\n\n3rd place, with __ points... (pause) ...NAME!\n\n2nd place, a player who only lost one game... (pause) ...NAME!\n\nAnd your champion! Everybody, drumroll on the tables!\n(Drumroll.) ...NAME!\n\nGroup photo of each {sw}'s winners with the coaches"
+ },
+ {
+  "t": "Close warm",
+  "w": "Last words",
+  "x": "Congratulations to every player!\nWin or lose today, you got better. Keep playing, keep learning. {next} Drive safe!\n\nAvoid: \"unfortunately\", \"only 2 points\", calling out a loss\nSay every number with pride."
+ }
+]

@@ -5,22 +5,24 @@
 <title>Chess Tournament</title>
 <meta name="theme-color" content="#1f4d3a">
 <meta name="description" content="Run a Swiss chess tournament from your phone: check-in, pairings, results from arbiters, a live TV screen and a parents' page.">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest-knight.webmanifest">
+<link rel="icon" href="icons/knight-192.png">
+<link rel="apple-touch-icon" href="icons/knight-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess TD">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="css/app.css">
+<script>/* the saved look, before anything is drawn */try{const L=JSON.parse(localStorage.getItem("ct_look"))||{},r=document.documentElement;if(L.mode&&L.mode!="auto")r.setAttribute("data-theme",L.mode);if(L.nav)r.dataset.nav=L.nav;if(L.size)r.dataset.size=L.size;if(L.logo){document.querySelector("link[rel=apple-touch-icon]").href="icons/"+L.logo+"-180.png";document.querySelector("link[rel=manifest]").href="manifest-"+L.logo+".webmanifest"}}catch(e){}</script>
 </head><body>
 <header style="padding-top:calc(16px + env(safe-area-inset-top))"><div class="wrap"><div class="bg" aria-hidden="true">♞</div>
 <h1 id="ttl">Chess Tournament</h1>
 <span class="tag" id="status">Loading…</span><span class="pill" id="sync"><i></i>…</span>
-<button id="upd" hidden style="margin-left:6px;min-height:30px;font-size:13px;background:var(--gold);border:0;color:#1a1a1a;font-weight:700">Update ready</button></div></header>
+</div></header>
 <nav class="tabs" id="nav">
 <button data-v="setup"><b>⚙</b>Setup</button><button data-v="checkin"><b>☑</b>Check-in</button><button data-v="round"><b>♟</b>Round</button><button data-v="stand"><b>🏆</b>Standings</button><button data-v="tv"><b>📺</b>TV</button><button data-v="more"><b>☰</b>More</button>
 </nav>
 <main class="wrap" id="app"><div class="card"><p class="mute">Loading…</p></div></main>
+<div id="updbar" role="status" hidden></div>
 <div id="crash" role="alert"></div>
 <div id="toast" role="status"><span id="tmsg"></span><button id="tundo" hidden>Undo</button></div>
 <div id="modal"><div class="card"><p id="mtext"></p><div class="row" id="mbtns"></div></div></div>

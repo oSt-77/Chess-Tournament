@@ -2,7 +2,7 @@
 export const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 export const half = n => { n = +n; const w = Math.floor(n); return n % 1 ? (w ? w : "") + "½" : String(n); };
-export const gr = g => +g === 0 ? "K" : g;
+export const gr = g => g === null || g === undefined || g === "" ? "?" : +g === 0 ? "K" : g;
 export const clone = o => JSON.parse(JSON.stringify(o));
 export const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
 export const resText = r => r === "W" ? "White won" : r === "B" ? "Black won" : r === "D" ? "Draw" : "no result";
@@ -34,11 +34,4 @@ export function qrSvg(text) {
   if (!window.qrcode) return "";
   const q = window.qrcode(0, "M"); q.addData(text); q.make();
   return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-}
-// display name for public screens: first name + last initial (full last name when two would look the same)
-export function publicNames(players) {
-  const short = p => `${p.first} ${(p.last || "").charAt(0)}.`.trim();
-  const count = {}; players.forEach(p => { const s = short(p); count[s] = (count[s] || 0) + 1; });
-  const out = {}; players.forEach(p => { out[p.id] = count[short(p)] > 1 ? `${p.first} ${p.last}` : short(p); });
-  return out;
 }

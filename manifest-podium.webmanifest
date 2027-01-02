@@ -1,0 +1,29 @@
+{
+ "id": "./",
+ "name": "Chess Tournament",
+ "short_name": "Chess TD",
+ "description": "Run a chess tournament: check-in, pairings, arbiters, TV screen and parents' page.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#43276f",
+ "theme_color": "#1f4d3a",
+ "icons": [
+  {
+   "src": "icons/podium-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/podium-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icons/podium-mask.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
