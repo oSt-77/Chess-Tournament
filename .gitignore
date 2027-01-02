@@ -2,3 +2,7 @@ node_modules/
 tests/*.png
 classes/tests/make_lessons.py
 classes/data/lessons.json
+classes/data/puzzles.json
+play/data/games.json
+play/data/positions.json
+play/data/book.json

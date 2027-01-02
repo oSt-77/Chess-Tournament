@@ -1,9 +1,8 @@
 {
- "version": "2.0.0",
+ "version": "2.0.1",
  "notes": [
-  "New tabs at the bottom: Tournaments, Classes, Play and Settings",
-  "Arbiters can check players in. When check-in closes, they go straight to results",
-  "Hand over this device: lock a tablet to the arbiter screen",
-  "Classes now needs an unlock code, once per device"
+  "Play is locked too. Devices that already have the unlock code stay open",
+  "Arbiter links now offer to install the app",
+  "Arbiters and visitors only see tournaments"
  ]
 }

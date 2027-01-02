@@ -57,7 +57,9 @@ async function main() {
   setInterval(() => { const c = current(); const L2 = my(), x = L2.find(y => y.tid === tid); if (x && c.doc && x.name !== c.doc.setup.name) { x.name = c.doc.setup.name; saveMy(L2); } }, 5000);
 }
 
+let isDead = false;
 function dead() {
+  isDead = true; if ($("#instbar")) $("#instbar").remove(); $("#nav").style.display = "none"; $("#sync").hidden = true; $("#status").textContent = "Chess Cove";
   $("#ttl").textContent = "Link not working";
   $("#app").innerHTML = `<div class="card"><h2>This link doesn't work</h2><p class="mute">It may have been turned off or copied wrong. Ask the tournament director for a new link.</p></div>`;
 }
@@ -65,8 +67,18 @@ function dead() {
 // opened from the home screen icon (installed), or in a browser tab?
 const installed = () => matchMedia("(display-mode: standalone),(display-mode: fullscreen),(display-mode: minimal-ui)").matches || navigator.standalone === true;
 let instEv = null; const hasPrompt = () => !!instEv;
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); instEv = e; if ($("#inst")) home(); });
-addEventListener("appinstalled", () => { instEv = null; const c = $("#inst"); if (c) c.innerHTML = `<h2>Installed</h2><p class="mute">Open Chess Cove from your home screen from now on.</p>`; });
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); instEv = e; if ($("#inst")) home(); if (role === "arb") offerInstall(); });
+// An arbiter link opens in the browser. This offers the app, and the tournament is waiting in it afterwards.
+// iPhones keep a home screen app's storage apart, so there the icon opens this exact link (no manifest: Safari then saves the current address).
+const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+if (role === "arb" && iOS) { const m = document.querySelector("link[rel=manifest]"); if (m) m.remove(); }
+function offerInstall() {
+  let no = null; try { no = localStorage.getItem("ct_noinst"); } catch (e) {} if (role !== "arb" || isDead || no || installed()) return; let b = $("#instbar"); if (!b) { b = document.createElement("div"); b.id = "instbar"; b.className = "wrap"; $("#app").before(b); }
+  b.innerHTML = `<div class="card" style="margin-bottom:0"><b>Keep this on your home screen</b><p class="mute" style="margin:4px 0 10px">${iOS ? "Tap Share, then Add to Home Screen. The icon opens this tournament." : instEv ? "Install Chess Cove. This tournament will be in it." : "Open your browser's menu, then tap Install app or Add to Home screen. If this opened inside another app, open it in Chrome first."}</p><div class="row">${instEv ? `<button class="main" id="ibgo">Install</button>` : ""}<button id="ibno">${instEv ? "Not now" : "Got it"}</button></div></div>`;
+  $("#ibno").onclick = () => { b.remove(); try { localStorage.setItem("ct_noinst", "1"); } catch (e) {} }; if ($("#ibgo")) $("#ibgo").onclick = async () => { const e = instEv; if (!e) return; instEv = null; e.prompt(); const c = await e.userChoice; F.log("arbiter install", c.outcome); if (c.outcome === "accepted") b.remove(); else offerInstall(); };
+}
+if (role === "arb") setTimeout(offerInstall, 3500);
+addEventListener("appinstalled", () => { instEv = null; if ($("#instbar")) $("#instbar").remove(); const c = $("#inst"); if (c) c.innerHTML = `<h2>Installed</h2><p class="mute">Open Chess Cove from your home screen from now on.</p>`; });
 function lookPage() { $("#app").innerHTML = `<button id="bk" style="margin-top:12px">‹ Back</button>` + Look.view(); $("#bk").onclick = home; Look.bind(lookPage); }
 // opened by scanning the code on a TV: pick which tournament it should show
 function pairPage(code, L) {
@@ -104,13 +116,13 @@ function settings(page) {
   const row = (k, t, d) => `<button data-set="${k}"><span><b>${t}</b><br><span class="mute">${d}</span></span><span>›</span></button>`, key = localStorage.getItem("cove_key");
   $("#app").innerHTML = `<div class="card"><h2>Display</h2><div class="setl">${row("look", "Appearance", "Theme, light or dark, tabs, text size, background")}${row("board", "Board and pieces", "Colors and piece styles for lessons, puzzles and games")}</div></div>
   <div class="card"><h2>Tournaments</h2><label for="sorg" style="margin-top:8px">Your club or program</label><input id="sorg" value="${esc(localStorage.getItem("ct_org") || "")}" placeholder="Filled in for new tournaments"><label for="sname" style="margin-top:8px">Your name when you enter results</label><input id="sname" value="${esc(localStorage.getItem("ct_name") || "")}"><div class="setl">${row("tv", "Use this screen as a TV", "For a laptop or tablet plugged into a TV or projector")}${row("rem", "Remove a tournament", "From this device's list")}</div></div>
-  <div class="card"><h2>Classes</h2><div class="setl">${key ? row("lock", "Lock Classes on this device", "You'll need your unlock code to open it again") : row("unlock", "Unlock Classes", "Type your unlock code")}${localStorage.getItem("cove_mic") ? row("mic", "Turn off voice typing", "It asks again before the next time") : ""}</div></div>
+  <div class="card"><h2>Classes and Play</h2><div class="setl">${key ? row("lock", "Lock Classes and Play on this device", "You'll need your unlock code to open it again") : row("unlock", "Unlock Classes and Play", "Type your unlock code")}${localStorage.getItem("cove_mic") ? row("mic", "Turn off voice typing", "It asks again before the next time") : ""}</div></div>
   <div class="card"><h2>App</h2><div class="setl">${row("upd", "Check for updates", "Version " + F.APP_VERSION)}${row("news", "What's new", "Changes in this version")}${row("data", "Privacy and storage", "What's saved, and where")}${row("help", "Report a problem", "Copies the details so you can paste them to Claude")}${row("about", "About", "Credits and licenses")}</div></div>
   ${installed() ? "" : `<div class="card" id="inst"><h2>Install the app</h2><p class="mute">${hasPrompt() ? "Puts Chess Cove on your home screen." : /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "Open this page in Safari, tap Share, then Add to Home Screen." : "Open your browser's menu, then tap Install app or Add to Home screen."}</p>${hasPrompt() ? `<button class="main" id="doinst">Install</button>` : ""}</div>`}`;
   $("#sorg").onchange = e => localStorage.setItem("ct_org", e.target.value.trim()); $("#sname").onchange = e => localStorage.setItem("ct_name", e.target.value.trim()); if ($("#doinst")) $("#doinst").onclick = () => { const e = instEv; if (e) { instEv = null; e.prompt(); } };
   document.querySelectorAll("[data-set]").forEach(b => b.onclick = async () => { const k = b.dataset.set;
     if (["look", "board", "rem", "data", "about"].includes(k)) { settings(k); return scrollTo(0, 0); } if (k === "tv") location.href = new URL("tv/", base).href; if (k === "upd") window.CTUPDATE(true); if (k === "unlock") location.href = new URL("classes/", base).href;
-    if (k === "lock" && await ask("Lock Classes on this device? Your students stay saved. Make sure you have your unlock code.", ["Lock", "Cancel"]) === 0) { localStorage.removeItem("cove_key"); settings(); } if (k === "mic") { localStorage.removeItem("cove_mic"); settings(); }
+    if (k === "lock" && await ask("Lock Classes and Play on this device? Your students stay saved. Make sure you have your unlock code.", ["Lock", "Cancel"]) === 0) { localStorage.removeItem("cove_key"); settings(); } if (k === "mic") { localStorage.removeItem("cove_mic"); settings(); }
     if (k === "help") copyText(F.report(null, { role: "home", sync: cloudReady() ? "cloud" : "local", problem: "Reported from Settings" })); if (k === "news") { const n = await NEWS(); sub(`<div class="card"><h2>What's new in ${esc(n.version || F.APP_VERSION)}</h2><ul>${(n.notes || ["No internet right now."]).map(x => `<li style="margin:8px 0">${esc(x)}</li>`).join("")}</ul></div>`); } });
 }
 function home() {
@@ -119,15 +131,16 @@ function home() {
   $("#ttl").textContent = "Chess Cove"; $("#sync").hidden = true; $("#status").textContent = cloudReady() ? "Cloud connected" : "This device only (cloud not set up yet)";
   const L = my(), K = links(), pair = P.get("pair"), bigCard = `<div class="card"><h2>Big screen</h2><p class="mute">On a TV, or a laptop, tablet or spare phone plugged into a TV or projector. Your own phone stays the remote.</p><button id="astv">📺 Use this screen as a TV</button></div>`;
   if (pair) return pairPage(pair, L);
-  $("#app").innerHTML = `<div class="card home"><h2>Your tournaments</h2>${L.length || K.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}${K.map((x, i) => `<button data-link="${i}"><span><b>${esc(x.name || "Tournament")}</b> <em class="role">Arbiter${x.d ? ", division " + (+x.d + 1) : ""}</em><br><span class="mute">Opened ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
-    ${K.length && !L.length ? `<button id="new" class="lk" style="margin-top:12px">Running your own tournament? Start one</button>` : `<button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button>`}</div>
-  ${!navigator.maxTouchPoints && innerWidth >= 900 ? bigCard : ""}<div class="card"><h2>Got a code or a link?</h2><p class="mute">Arbiters: type the 6-character code from the director, or paste the link. The tournament stays in your list above.</p><div class="linkbox"><input id="lkin" placeholder="Code or link" autocomplete="off" autocapitalize="off" aria-label="Tournament link"><button class="main" id="lkgo">Open</button></div></div>
+  const guest = arbiterOnly(), codeCard = `<div class="card"><h2>Got a code or a link?</h2><p class="mute">Arbiters: type the 6-character code from the director, or paste the link. The tournament stays in your list here.</p><div class="linkbox"><input id="lkin" placeholder="Code or link" autocomplete="off" autocapitalize="off" aria-label="Tournament link"><button class="main" id="lkgo">Open</button></div></div>`;
+  $("#app").innerHTML = `${guest ? codeCard : ""}${guest && !K.length ? "" : `<div class="card home"><h2>Your tournaments</h2>${L.length || K.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}${K.map((x, i) => `<button data-link="${i}"><span><b>${esc(x.name || "Tournament")}</b> <em class="role">Arbiter${x.d ? ", division " + (+x.d + 1) : ""}</em><br><span class="mute">Opened ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
+    ${guest ? "" : `<button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button>`}</div>`}
+  ${!navigator.maxTouchPoints && innerWidth >= 900 && !guest ? bigCard : ""}${guest ? "" : codeCard}
   ${!navigator.maxTouchPoints && innerWidth >= 900 ? "" : bigCard}
   ${installed() ? "" : `<div class="card" id="inst"><h2>Install the app</h2><p class="mute">${hasPrompt() ? "Puts Chess Cove on your home screen. It opens full screen and works like any other app." : /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "Open this page in Safari, tap Share, then Add to Home Screen." : "Open your browser's menu, then tap Install app or Add to Home screen."}</p>${hasPrompt() ? `<button class="main" id="doinst">Install</button>` : ""}</div>`}
-  ${arbiterOnly() ? removeCard(L, K) + `<p style="text-align:center"><button id="look">Appearance</button></p>` : ""}
+  ${guest ? (K.length ? removeCard(L, K) : "") + `<p style="text-align:center"><button id="look" class="lk">Appearance</button> · <button id="new" class="lk">Start a tournament</button> · <button id="unl" class="lk">Coach sign-in</button></p>` : ""}
   <p class="mute foot">Version ${F.APP_VERSION} · <button id="chk" class="lk">Check for updates</button></p>`;
   if ($("#doinst")) $("#doinst").onclick = async () => { const e = instEv; if (!e) return; instEv = null; e.prompt(); const r = await e.userChoice; F.log("install", r.outcome); if (r.outcome !== "accepted") home(); };
-  $("#astv").onclick = () => { location.href = new URL("tv/", base).href; }; if ($("#look")) $("#look").onclick = lookPage; $("#chk").onclick = () => window.CTUPDATE(true);
+  $("#astv").onclick = () => { location.href = new URL("tv/", base).href; }; if ($("#look")) $("#look").onclick = lookPage; if ($("#unl")) $("#unl").onclick = () => { location.href = new URL("classes/", base).href; }; $("#chk").onclick = () => window.CTUPDATE(true);
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const m = my().find(x => x.tid === b.dataset.open); location.href = base + "?" + new URLSearchParams({ t: m.tid, k: m.keys.owner }); });
   document.querySelectorAll("[data-link]").forEach(b => b.onclick = () => { const x = K[+b.dataset.link], o = { t: x.tid, k: x.k, r: "arb" }; if (x.d) o.d = x.d; location.href = base + "?" + new URLSearchParams(o); });
   // one tap when the phone lets us read the clipboard; otherwise paste it in by hand

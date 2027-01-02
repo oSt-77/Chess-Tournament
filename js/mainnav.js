@@ -1,6 +1,6 @@
-// The four main tabs: Tournaments, Classes, Play, Settings. Phones that only have arbiter links don't get them.
+// The four main tabs: Tournaments, Classes, Play, Settings. Only the organizer gets them: a device that made a tournament or was unlocked. Arbiters and visitors don't.
 const LS = k => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch (e) { return []; } }, ROOT = new URL("../", import.meta.url).href;
-export const arbiterOnly = () => { try { return LS("ct_links").length > 0 && !LS("ct_my").length && !localStorage.getItem("cove_key"); } catch (e) { return false; } };
+export const arbiterOnly = () => { try { return !LS("ct_my").length && !localStorage.getItem("cove_key"); } catch (e) { return false; } };
 const svg = p => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const T = [["tour", "Tournaments", svg('<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H4.5c0 3 1.4 4.6 3.7 4.9M16 5h3.5c0 3-1.4 4.6-3.7 4.9M12 13v3.5M8.5 20h7M10 16.5h4V20h-4z"/>')], ["classes", "Classes", svg('<path d="M12 5 2.5 9.5 12 14l9.5-4.5zM6.5 11.6V16c1.6 1.5 3.4 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.4M21.5 9.5V15"/>')], ["play", "Play", svg('<path d="M9 20h8.5M9.8 17h7c0-3.6 1.2-5 1.2-7.6C18 6 15.400 4 12 4l-.6-1.400L9.800 4.600 6 9.500l1.200 2 3-.7c.3 2-1.400 3.200-.4 6.200z"/>')], ["set", "Settings", svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>')]];
 export function mainNav(cur, here = {}) {

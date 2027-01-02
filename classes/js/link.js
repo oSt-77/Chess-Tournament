@@ -1,9 +1,9 @@
 // Runs inside link.html. Checks every message before anything leaves the phone.
 import { openSync } from "../../js/sync.js";
-import { idOf, keyOf, clean, LABELS } from "./tvcode.js"; import { COLORS, SETS } from "./board.js"; import { lessons } from "./lock.js";
+import { idOf, keyOf, clean, LABELS } from "./tvcode.js"; import { COLORS, SETS } from "./board.js"; import { lessons, load } from "./lock.js";
 const ok = new Set(LABELS), FEN = /^[1-8pnbrqkPNBRQK/]{15,80} [wb]$/, MV = /^[a-h][1-8][a-h][1-8]$/;
 const add = v => { if (typeof v === "string") ok.add(v); else if (v && typeof v === "object") Object.values(v).forEach(add); };
-const words = Promise.all([lessons().then(add).catch(() => {}), fetch("../play/data/games.json").then(r => r.json()).then(add).catch(() => {})]);
+const words = Promise.all([lessons().then(add).catch(() => {}), load("play/data/games").then(add).catch(() => {})]);
 const SAN = /^(O-O(-O)?|[\w=]{2,7})[+#]?$/, text = s => typeof s === "string" && ok.has(s) ? s : "";
 const style = s => ({ c: COLORS.some(x => x[0] === (s && s.c)) ? s.c : "cove", p: SETS.some(x => x[0] === (s && s.p)) ? s.p : "burnett" });
 export function check(d) {

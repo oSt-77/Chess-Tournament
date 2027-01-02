@@ -259,7 +259,7 @@ function lessonV(c, m) {
   bindPick(); drawFigs($("#app")); bindLists(); bindStep(() => lessonV(c, m)); on("[data-seg=two]", b => { LS = { l: +b.dataset.a, i: 0, b: 0 }; keepScroll(render); }); $("#lpl").onclick = () => go({ p: "plan" }); $("#lp").onchange = e => { m.lessons = [+e.target.value]; save(); render(); };
   if (f) { $("#lw").onclick = () => { Z = { t: f.theme, l: pool(f.theme, 1).length > 11 ? 1 : 0 }; go({ tab: "puzzles" }); nextPuzzle(); }; $("#ls").onclick = () => { pv = "sheets"; mk = { t: f.theme, l: pool(f.theme, 1).length > 11 ? 1 : 0, who: null }; go({ tab: "puzzles" }); }; }
   on("[data-l]", b => openLesson(LES[+b.dataset.l - 1]));
-  $("#opd").ontoggle = async () => { const o = $("#opl"); if (!o || o.innerHTML) return; OPN = OPN || await fetch(ROOT + "play/data/games.json").then(r => r.json()); const A = [...OPN.openings, ...OPN.games]; o.innerHTML = A.map((g, i) => (i === 0 ? `<p class="lbl">Openings</p>` : i === OPN.openings.length ? `<p class="lbl">Famous games</p>` : "") + `<button data-on="${i}"><span><b>${esc(g.n)}</b><br><span class="mute">${esc(g.why)}</span></span><span>›</span></button>`).join(""); on("[data-on]", b => openLine(A[+b.dataset.on])); };
+  $("#opd").ontoggle = async () => { const o = $("#opl"); if (!o || o.innerHTML) return; OPN = OPN || await Lock.load("play/data/games"); const A = [...OPN.openings, ...OPN.games]; o.innerHTML = A.map((g, i) => (i === 0 ? `<p class="lbl">Openings</p>` : i === OPN.openings.length ? `<p class="lbl">Famous games</p>` : "") + `<button data-on="${i}"><span><b>${esc(g.n)}</b><br><span class="mute">${esc(g.why)}</span></span><span>›</span></button>`).join(""); on("[data-on]", b => openLine(A[+b.dataset.on])); };
 }
 // an opening or a famous game as a guessing board
 function openLine(g) {
@@ -345,17 +345,10 @@ function lookV() { X.head("Board and pieces", "On this device"); $("#app").inner
 function render() { $("#homeb").style.display = ""; setNames(D.classes.flatMap(c => c.students.map(s => s.first))); if (V.p !== "pos") T.leavePos(); if (V.p === "class") klass(); else if (V.p === "prizes") T.prizes(X); else if (V.p === "pos") T.positions(X); else if (V.p === "invoice") H.invoice(X); else if (V.p === "look") lookV(); else if (V.p === "plan" && C()) H.planner(X, C()); else if (V.p === "reports" && C()) H.reports(X, C()); else home(); }
 // support notes and notes used to be two boxes; they're one now
 function notes(D) { let n = 0; D.classes.forEach(c => c.students.forEach(s => { if (s.support != null) { s.note = [s.note, s.support].map(x => (x || "").trim()).filter((x, i, a) => x && a.indexOf(x) === i).join("\n"); delete s.support; n++; } })); return n; }
-// Classes only opens with the code. Without it the lesson file can't be read.
-async function unlock() {
-  const h = /unlock=([\w-]+)/.exec(location.hash); if (h) { history.replaceState(history.state, "", location.pathname + location.search); try { const L = await Lock.lessons(h[1]); Lock.remember(h[1]); toast("Unlocked on this device"); return L; } catch (e) { toast(e.message); } }
-  if (Lock.saved()) try { return await Lock.lessons(); } catch (e) { if (!/isn't right/.test(e.message)) throw e; Lock.forget(); }
-  return new Promise(ok => { $("#nav").style.display = ""; if (!mainNav("classes")) $("#nav").style.display = "none"; $("#tvb").hidden = true; $("#status").textContent = "Locked"; $("#app").innerHTML = `<div class="card"><h2>This part is private</h2><p class="mute">Classes is for the coach. Type the unlock code once and this device stays unlocked.</p><label for="uc">Unlock code</label><input id="uc" autocomplete="off" autocapitalize="characters" spellcheck="false"><p id="ue" role="alert" style="min-height:1.5em;margin:6px 0"></p><button class="main bigbtn" id="ug" style="width:100%">Unlock</button></div><p class="mute foot"><button class="lk" id="up">Puzzles and bots are open to everyone</button></p>`;
-    const go = async () => { $("#ue").textContent = ""; try { const c = $("#uc").value, L = await Lock.lessons(c); if (!L) return; Lock.remember(c); $("#tvb").hidden = false; ok(L); } catch (e) { $("#ue").textContent = e.message; } }; $("#ug").onclick = go; $("#uc").onkeydown = e => { if (e.key === "Enter") go(); }; $("#up").onclick = () => { location.href = ROOT + "play/"; }; });
-}
 (async () => {
   Look.apply(); initToast(); $("#tvb").onclick = tvPage; $("#homeb").onclick = () => V.p === "plan" || V.p === "reports" ? go({ p: "class" }) : V.p !== "home" ? go({ p: "home" }) : (location.href = "../");
-  const j = n => fetch(new URL("../data/" + n, import.meta.url)).then(r => r.json()); await ready(); LES = await unlock();
-  [D, PUZ] = await Promise.all([S.get("doc"), j("puzzles.json")]); D = D || { v: 1, classes: [] }; if (notes(D)) save(); watch(document.body, "textarea.note");
+  await ready(); LES = await Lock.gate("classes/data/lessons", $("#app"), { say: toast, onLock() { $("#nav").style.display = ""; if (!mainNav("classes")) $("#nav").style.display = "none"; $("#tvb").hidden = true; $("#status").textContent = "Locked"; }, onOpen() { $("#tvb").hidden = false; } });
+  [D, PUZ] = await Promise.all([S.get("doc"), Lock.load("classes/data/puzzles")]); D = D || { v: 1, classes: [] }; if (notes(D)) save(); watch(document.body, "textarea.note");
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   let at = null; try { at = JSON.parse(sessionStorage.getItem("cove_at")); sessionStorage.removeItem("cove_at"); } catch (e) {} V = at && at.p ? at : history.state && history.state.p ? history.state : { p: "home" }; history.replaceState(V, ""); render();
 })().catch(e => { $("#app").innerHTML = `<div class="card"><h2>Couldn't open your classes</h2><p>${esc(e.message)}</p></div>`; });
