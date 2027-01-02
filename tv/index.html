@@ -7,24 +7,36 @@
 .l{width:60%}.l h1{font-size:5.6vh;line-height:1.1;margin:0 0 3vh;font-weight:800}.l img{width:11vh;height:11vh;border-radius:2.4vh;display:block;margin-bottom:3vh}
 #code{font-size:19vh;font-weight:800;letter-spacing:.1em;line-height:1;color:#e0b13a;margin:0 0 3vh;white-space:nowrap}ol{margin:0 0 3.5vh;padding-left:1.3em}li{margin:.5em 0}
 .r{width:34%;text-align:center}#qr{background:#fff;border-radius:2.4vh;padding:2vh;display:inline-block}#qr svg{display:block;width:40vh;height:40vh}.r p{margin:1.6vh 0 0}
-button{font:inherit;font-weight:600;padding:1.3vh 2.6vh;border-radius:99vh;border:.35vh solid #3d6b55;background:#1f4d3a;color:#fff;margin:0 1.4vh 0 0;cursor:pointer}button:focus{outline:.6vh solid #e0b13a;outline-offset:.4vh}
+button{font:inherit;font-weight:600;padding:1.3vh 2.6vh;border-radius:99vh;border:.35vh solid #3d6b55;background:#1f4d3a;color:#fff;margin:0 1.4vh 0 0;cursor:pointer}#full{background:#e0b13a;border-color:#e0b13a;color:#10201a}button:focus{outline:.6vh solid #e0b13a;outline-offset:.4vh}
 #note{min-height:1.5em;color:#bcd0c5;margin-top:2vh}iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}[hidden]{display:none!important}
 </style></head><body>
 <div id="pair"><div class="l"><img src="../icons/knight2-192.png" alt=""><h1>Connect this TV</h1><div id="code">·····</div>
 <ol><li>On your phone, open <b>Chess Cove</b> and your tournament</li><li>Tap <b>TV</b>, then <b>Connect a TV</b></li><li>Type this code</li></ol>
-<div><button id="full">Full screen</button><button id="last" hidden></button><button id="back">Back to the app</button></div><div id="note" role="status">Getting a code…</div></div>
+<div><button id="full">Full screen: press OK</button><button id="last" hidden></button><button id="back">Back to the app</button></div><div id="note" role="status">Getting a code…</div></div>
 <div class="r"><div id="qr"></div><p>Or point your phone's camera here</p></div></div>
 <script src="../vendor/qrcode.js"></script>
 <script type="module">
 import { waitForPhone, newCode } from "../js/pair.js";
 import { keepAwake } from "../js/awake.js";
 const $ = id => document.getElementById(id), root = new URL("../", location.href).href, L = "ct_tvlast";
-keepAwake("../vendor/awake.mp4");
+keepAwake();
 const full = () => { const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) Promise.resolve(f.call(e)).catch(() => {}); };
 $("back").onclick = () => { location.href = root + "?home"; }; $("full").onclick = full; $("full").focus();
+// OK (or a click) anywhere is enough, no matter what is highlighted
+addEventListener("keydown", e => { if ((e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) && document.activeElement === document.body) full(); });
+document.addEventListener("fullscreenchange", () => { $("full").hidden = !!document.fullscreenElement; });
 // the tournament opens inside this page, so full screen stays on
-function show(l) { const f = document.createElement("iframe"); f.src = root + "?t=" + encodeURIComponent(l.t) + "&k=" + encodeURIComponent(l.k) + "&r=tv"; f.allow = "fullscreen; screen-wake-lock"; f.title = "Tournament"; document.body.append(f); $("pair").hidden = true; f.focus(); try { localStorage.setItem(L, JSON.stringify({ t: l.t, k: l.k, at: Date.now() })); } catch (e) {} }
-try { const l = JSON.parse(localStorage.getItem(L)); if (l && Date.now() - l.at < 432e5) { $("last").hidden = false; $("last").textContent = "Reopen " + (l.name || "the last tournament"); $("last").onclick = () => { full(); show(l); }; } } catch (e) {}
+function show(l) { if ($("pair").hidden) return; const f = document.createElement("iframe"); f.src = root + "?t=" + encodeURIComponent(l.t) + "&k=" + encodeURIComponent(l.k) + "&r=tv"; f.allow = "fullscreen; screen-wake-lock"; f.title = "Tournament"; document.body.append(f); $("pair").hidden = true; f.focus(); try { localStorage.setItem(L, JSON.stringify({ t: l.t, k: l.k, at: Date.now() })); } catch (e) {} }
+// was this TV showing a tournament in the last 12 hours? Go back to it by itself, unless someone presses something
+let auto = 0; const stopAuto = () => { clearInterval(auto); auto = 0; };
+try {
+  const l = JSON.parse(localStorage.getItem(L));
+  if (l && Date.now() - l.at < 432e5) {
+    const b = $("last"), nm = l.name || "the last tournament"; let n = 8; b.hidden = false; b.focus(); b.onclick = () => { stopAuto(); full(); show(l); };
+    const say = () => { b.textContent = auto ? `Reopening ${nm} in ${n}…` : "Reopen " + nm; }; auto = setInterval(() => { if (--n < 1) { stopAuto(); show(l); } else say(); }, 1000); say();
+    addEventListener("keydown", e => { if (auto && !/^(Enter| )$/.test(e.key)) { stopAuto(); say(); } });
+  }
+} catch (e) {}
 (async function start(n) {
   const code = newCode();
   try {

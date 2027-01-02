@@ -6,6 +6,7 @@ import { parseList, fileText } from "./parse.js";
 import { boardState, publicData, boardDb, isFinal, names } from "./bridge.js";
 import { bigFrame, resultsOf } from "./tv.js";
 import { openSheet, closeSheet } from "./sheet.js";
+import { watchTvs } from "./tvs.js";
 import * as PZL from "./puzzles.js";
 import * as PP from "./papers.js";
 import { keepAwake } from "./awake.js";
@@ -32,6 +33,21 @@ window.CTPUZ = {
   async show(l) { if (!this.cur(l)) await this.go(l); const p = this.cur(l); if (!p) return; p.on = true; PZL.use(p); saveTv({ ...tv, pzl: l, pzd: p, pzA: false, view: tv.view === "pizza" ? "pizza" : "puzzle" }); }
 };
 window.CTCONNECT = () => { tvMsg = ""; go("tvc"); };
+// the TVs that are on right now, by name
+let TVS = null, tvsKey = ""; const VNAME = { welcome: "Welcome", divs: "Check your group", names: "Find your name", np: "Name + Pairings", pairings: "Pairings", top: "Top boards", standings: "Standings", podium: "Podium", four: "Split screen", schools: "Schools", stats: "Stats", reveal: "Awards", puzzle: "Puzzle", pizza: "Pizza + puzzle", arma: "Armageddon" };
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
+function tvsStart() { const k = keysOf(); if (sync.mode !== "cloud" || !k || tvsKey === k.tv) return; tvsKey = k.tv; TVS = watchTvs(doc.id, k.tv, tvsShow); }
+function tvsShow() { const f = $("#bframe"); try { if (f && f.contentWindow.onTvs) f.contentWindow.onTvs(); } catch (e) {} const e = $("#tvlist"); if (e && !(document.activeElement && document.activeElement.dataset.tvn)) { e.innerHTML = tvsList(); bindTvs(); } }
+const tvLine = x => x.on ? `<b>Connected to ${esc(x.name)}</b><small>${x.old ? "Updating itself to the new version…" : "Showing: " + esc(VNAME[x.view] || "Welcome")}</small>` : `<b>${esc(x.name)} isn't answering</b><small>Last seen ${ago(x.seen)}. Is the page still open on it?</small>`;
+window.CTTVS = () => { tvsStart(); const L = TVS ? TVS.list() : []; return L.length ? L.map(x => `<span class="tvs ${x.on ? "on" : "off"}"><i></i><span>${tvLine(x)}</span></span>`).join("") : `<span class="tvs none"><i></i><span><b>No TV connected</b><small>${sync.online || sync.mode === "local" ? "Tap to connect one" : "Your phone is offline"}</small></span></span>`; };
+const tvsList = () => { const L = TVS ? TVS.list() : []; return L.length ? L.map(x => `<div class="tvrow ${x.on ? "on" : "off"}"><div class="tvs ${x.on ? "on" : "off"}"><i></i><span>${tvLine(x)}</span></div><label class="mute">Name<input data-tvn="${x.id}" value="${esc(x.name)}" maxlength="30"></label><div class="pills wrapp"><button data-tvw="${x.id}" ${x.on ? "" : "disabled"}>Show its name on it</button><button data-tvr="${x.id}" ${x.on ? "" : "disabled"}>Refresh it</button><button data-tvx="${x.id}">Remove</button></div><p class="mute" style="margin:6px 0 0">Version ${esc(x.v || "?")} · screen ${esc(x.size || "?")}${x.on && !x.old && !x.awake ? " · This TV may start its own screen saver. If it does, turn it off in the TV's settings." : ""}</p></div>`).join("") : `<p class="mute">None yet. A TV shows up here a few seconds after it connects. If one is on but missing here, close and reopen the page on it once: it's running an older version.</p>`; };
+function bindTvs() {
+  $$("[data-tvn]").forEach(i => i.onchange = () => { TVS.rename(i.dataset.tvn, i.value.trim()); toast("Name saved on this phone"); });
+  $$("[data-tvw]").forEach(b => b.onclick = () => TVS.send(b.dataset.tvw, "who").then(() => toast("Look at the TV"), () => toast("Couldn't reach it")));
+  $$("[data-tvr]").forEach(b => b.onclick = () => TVS.send(b.dataset.tvr, "refresh").then(() => toast("Refreshing the TV. Give it about 10 seconds."), () => toast("Couldn't reach it")));
+  $$("[data-tvx]").forEach(b => b.onclick = () => TVS.forget(b.dataset.tvx));
+  $$("[data-zoom]").forEach(b => b.onclick = () => { saveTv({ ...tv, zoom: +b.dataset.zoom }); render(); });
+}
 window.CTPARENTS = () => go("parents");
 export const current = () => ({ doc, sync, role: "director" });
 export function startDirector(opts) {
@@ -283,8 +299,10 @@ function vMore() {
 const tvAddr = () => (location.host + location.pathname.replace(/index\.html$/, "")).replace(/^www\./, "").replace(/\/$/, "");
 let tvMsg = "", tvCode = "";
 function vConnect() {
-  const has = !!keysOf();
+  const has = !!keysOf(); tvsStart(); const z = +tv.zoom || 1;
   return `<button data-go="tv" style="margin-top:12px">‹ TV remote</button>
+  <div class="card"><h2>Your TVs</h2><div id="tvlist">${tvsList()}</div>
+    <h3>Edges cut off on the TV?</h3><div class="pills wrapp opt">${[[1, "Full size"], [.97, "97%"], [.94, "94%"], [.9, "90%"]].map(([v, n]) => `<button data-zoom="${v}" class="${z === v ? "on" : ""}">${z === v ? "✓ " : ""}${n}</button>`).join("")}</div></div>
   <div class="card"><h2>📺 Connect a TV</h2><ol class="steps"><li>On the TV, open its web browser. It's called <b>Internet</b> on Samsung, <b>Web browser</b> on LG, <b>Silk</b> on Fire TV.</li><li>Go to<div class="tvaddr">${esc(tvAddr())}</div><span class="mute">If it shows the app instead of a code, tap <b>Use this screen as a TV</b>.</span></li><li>Type the code the TV shows:</li></ol>
     ${has ? `<div class="linkbox"><input id="tvcode" class="codein" maxlength="7" value="${esc(tvCode)}" placeholder="ABC34" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code on the TV"><button class="main" id="tvgo">Connect</button></div>` : `<p class="warnbox">Open your control link once with internet first.</p>`}
     ${tvMsg ? `<div class="${tvMsg[0] === "!" ? "warnbox" : "okbox"}" role="status">${esc(tvMsg.replace(/^!/, ""))}</div>` : ""}<p class="mute" style="margin-bottom:0">Or point your phone's camera at the code on the TV. Two TVs? Do it once on each. After that, everything is controlled from your TV tab.</p></div>
@@ -436,6 +454,7 @@ function bind() {
   $$("[data-pset]").forEach(b => b.onclick = () => { const k = b.dataset.pset; picks = k === "pack" ? PP.PACK.filter(x => T() || !["pairings", "find", "sheets", "standings"].includes(x)) : k === "pre" ? [...PP.PRE] : k === "now" ? ["pairings", "find", "sheets", "standings"] : k === "none" ? [] : k === "signs" ? ["welcome", "parents", "arbqr", "arrows", "quiet", "boards"] : ["checkin", "rules", "emcee", "tips"]; redoPrint(); });
   on("packgo", () => { picks = PP.PACK.filter(x => T() || !["pairings", "find", "sheets", "standings"].includes(x)); go("print"); }); on("tvhere", showHere);
   on("tvcode", e => { tvCode = e.target.value = e.target.value.toUpperCase(); }, "input"); on("tvcode", e => { if (e.key === "Enter") $("#tvgo").click(); }, "keydown");
+  if (view === "tvc") bindTvs();
   on("tvgo", async () => { const b = $("#tvgo"), k = keysOf(); b.disabled = true; b.textContent = "Connecting…"; try { const { sendToTv } = await import("./pair.js"); await sendToTv(tvCode, doc.id, k.tv); tvMsg = "TV connected. Use the TV tab to choose what it shows."; tvCode = ""; F.log("TV connected"); } catch (e) { tvMsg = "!" + e.message; } render(); });
   if (view === "nonet" && offOk === null) caches.keys().then(async ks => { const c = ks.find(k => k.startsWith("ct-")); offOk = !!(c && await (await caches.open(c)).match("js/director.js")); if (view === "nonet") render(); }).catch(() => {});
   if (view === "look") Look.bind(render);

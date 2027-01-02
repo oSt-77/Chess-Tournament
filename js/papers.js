@@ -3,6 +3,7 @@ import E from "./engine.js";
 import { half, gr, toast } from "./ui.js";
 import { groups, standings, hostLine } from "./model.js";
 import { loadPdfjs } from "./parse.js";
+import { names } from "./bridge.js";
 
 // [id, name, what it is, needs round 1?]
 export const SETS = [
@@ -89,7 +90,7 @@ function kit(PDF, look) {
       rows.forEach((r, ri) => {
         if (y + rh > H - 34) top(true);
         const k = (W - 80) / tot; let x = 40; if (ri % 2 && !ink) K.box(40, y, W - 80, rh, [243, 245, 244]); d.setDrawColor(...LINE); d.setLineWidth(.5);
-        cols.forEach((c, i) => { const w = c[1] * k; d.rect(x, y, w, rh); if (r[i] !== "" && r[i] != null) { const s = K.fit(r[i], w - 8, size, 0); K.text(r[i], c[2] === "center" ? x + w / 2 : x + 5, y + rh / 2 + s * .35, s, 0, gray.includes(i) && /^W  B/.test(r[i]) ? LINE : INK, c[2]); } x += w; });
+        cols.forEach((c, i) => { const w = c[1] * k; d.rect(x, y, w, rh); if (r[i] !== "" && r[i] != null) { const s = K.fit(r[i], w - 8, size, 0); K.text(r[i], c[2] === "center" ? x + w / 2 : x + 5, y + rh / 2 + s * .35, s, 0, gray.includes(i) && /^W   B/.test(r[i]) ? LINE : INK, c[2]); } x += w; });
         y += rh;
       });
       K.last = { y, flow };
@@ -177,15 +178,15 @@ const PAPERS = {
   pairings(K, c) { const T = c.T, r = T.round; T.divs.forEach(d => { const R = d.rounds[r - 1], n = R.boards.length, rh = n > 26 ? 21 : n > 18 ? 25 : 31; K.table(`${d.name}: round ${r} pairings`, `${c.S.name}  |  White moves first.${R.bye ? "  |  Bye (free win): " + E.name(d, R.bye) : ""}${(R.hbyes || []).length ? "  |  Asked for a bye: " + R.hbyes.map(id => E.name(d, id)).join(", ") : ""}`, "p", [["Board", 48, "center"], ["White", 210], ["Black", 210]], R.boards.map(x => [String(x.b), E.name(d, x.w), E.name(d, x.k)]), rh, n > 26 ? 13 : n > 18 ? 15 : 18); }); },
   sheets(K, c) { const T = c.T, r = T.round; T.divs.forEach(d => { const R = d.rounds[r - 1]; K.table(`${d.name}: round ${r} results`, `Circle who won.  Bye: ${R.bye ? E.name(d, R.bye) : "none"}   |   Arbiter: ____________________`, "p", [["Bd", 30, "center"], ["White", 170], ["Black", 170], ["White won     Draw     Black won", 170, "center"]], R.boards.map(x => [String(x.b), E.name(d, x.w), E.name(d, x.k), x.r ? (x.r === "W" ? "White won" : x.r === "B" ? "Black won" : "Draw") : "W            D            B"]), 27, 12, [], true); }); },
   standings(K, c) { const T = c.T; T.divs.forEach(d => { const { St, ord, tie, lab } = standings(T, d, false); K.table(`${d.name}: standings`, `${c.S.name}  |  Round ${T.round} of ${T.rounds}, results so far${T.round === T.rounds && c.S.hideLast && !c.doc.reveal ? "  |  KEEP PRIVATE until the awards" : ""}`, "p", [["Place", 42, "center"], ["Player", 190], ["Points", 46, "center"], ["Buchholz", 54, "center"], ["Wins", 40, "center"], ["School", 140]], ord.map((id, j) => [lab ? String(lab[j]) : (tie[j] ? "T" : "") + (j + 1), E.name(d, id), half(St[id].pts), half(St[id].bch), String(St[id].wins), d.players[id].school || ""]), 19, 10.5, [], true); }); },
-  chart(K, c) { const R = (c.T || c.S).rounds, sc = (c.T || c.S).scoring; c.groups.forEach(g => { const L = g.list.slice().sort(byLast); K.table(`${g.name}: score chart`, `To fill in: circle the color (W or B), write the opponent's number from the first column, then the points (win ${half(sc.win)}, draw ${half(sc.draw)}, loss ${half(sc.loss || 0)}).  Next round: pair equal totals, never the same two twice.`, "l", [["No.", 26, "center"], ["Player", 146], ["Gr", 24, "center"], ...Array.from({ length: R }, (_, i) => ["Round " + (i + 1), 90, "center"]), ["Total", 40, "center"]], L.map((p, i) => [String(i + 1), FL(p), p.grade == null || p.grade === "" ? "" : gr(p.grade), ...Array.from({ length: R }, (_, j) => c.T && c.past(p.id, j) || "W  B    vs ____    pts ____"), ""]), 21, 9, Array.from({ length: R }, (_, j) => j + 3)); }); },
+  chart(K, c) { const R = (c.T || c.S).rounds, sc = (c.T || c.S).scoring; c.groups.forEach(g => { const L = g.list.slice().sort(byLast); K.table(`${g.name}: score chart`, `To fill in: circle the color (W or B), write who they played, then the points (win ${half(sc.win)}, draw ${half(sc.draw)}, loss ${half(sc.loss || 0)}).  Next round: pair equal totals, never the same two twice.`, "l", [["No.", 26, "center"], ["Player", 122], ["Gr", 24, "center"], ...Array.from({ length: R }, (_, i) => ["Round " + (i + 1), 98]), ["Total", 40, "center"]], L.map((p, i) => [String(i + 1), FL(p), p.grade == null || p.grade === "" ? "" : gr(p.grade), ...Array.from({ length: R }, (_, j) => c.T && c.past(p.id, j) || "W   B                                   "), ""]), 21, 9, Array.from({ length: R }, (_, j) => j + 3)); }); },
   blank(K, c) { const R = (c.T || c.S).rounds, from = c.T ? c.T.round + 1 : 1; c.groups.forEach(g => { const n = Math.floor(g.list.length / 2) + 2; for (let r = from; r <= R; r++) K.table(`${g.name}: round ${r}`, "Circle who won.   Bye (free win): ______________________________", "p", [["Board", 40, "center"], ["White", 180], ["Black", 180], ["Result", 130, "center"]], Array(n).fill(["", "", "", "W          D          B"]), n * 20 <= 278 ? Math.min(28, Math.floor(278 / n)) : 28, 12, [], true); }); }
 };
 function context(doc, o) {
   const S = doc.setup, T = doc.T, live = !T && S.players.some(p => p.here) ? S.players.filter(p => p.here) : S.players;
   const g = T ? T.divs.map(d => ({ name: d.name, list: Object.values(d.players) })) : groups(S, live).g.filter(x => x.list.length), of = {}; g.forEach(x => x.list.forEach(p => { of[p.id] = x.name; })); if (!T) groups(S, S.players).g.forEach(x => x.list.forEach(p => { of[p.id] = x.name; }));
-  const num = {}; g.forEach(x => x.list.slice().sort(byLast).forEach((p, i) => { num[p.id] = i + 1; }));
+  const ini = T ? names(T).ini : {}, num = {}; g.forEach(x => x.list.slice().sort(byLast).forEach((p, i) => { num[p.id] = i + 1; }));
   return { doc, S, T, ...o, host: hostLine(S), players: S.players, groups: g, divOf: p => of[p.id] || "", boards: T ? Math.max(0, ...T.divs.flatMap(d => d.rounds.flatMap(R => R.boards.map(x => x.b)))) : g.reduce((a, x) => a + Math.floor(x.list.length / 2) + 1, 0),
-    past(id, j) { const d = T.divs.find(q => q.players[id]), R = d && d.rounds[j]; if (!R) return ""; if (R.bye === id) return `bye, ${half((T.scoring || S.scoring).bye)} pt`; const x = R.boards.find(b => b.w === id || b.k === id); if (!x || !x.r) return ""; const w = x.w === id; return `${w ? "White" : "Black"} vs ${num[w ? x.k : x.w]}: ${x.r === "D" ? "draw" : (x.r === "W") === w ? "won" : "lost"}`; } };
+    past(id, j) { const d = T.divs.find(q => q.players[id]), R = d && d.rounds[j]; if (!R) return ""; if (R.bye === id) return `bye, ${half((T.scoring || S.scoring).bye)} pt`; const x = R.boards.find(b => b.w === id || b.k === id); if (!x || !x.r) return ""; const w = x.w === id; return `${w ? "W" : "B"} vs ${ini[w ? x.k : x.w]}: ${x.r === "D" ? "draw" : (x.r === "W") === w ? "won" : "lost"}`; } };
 }
 export async function makePdf(doc, ids, o) {
   const PDF = await loadPdf(); PCS = PCS || await (await fetch("data/pieces.json")).json(); FONT = FONT || Object.fromEntries(Object.entries(await (await fetch("vendor/dejavu.json")).json())); const K = kit(PDF, { style: "winter", card: "flat", copies: true, places: PLACES.slice(0, 2), dirs: ["right", "left"], ...o.look }), c = context(doc, o), all = SETS.flatMap(s => s[1]); let n = 0;
@@ -202,11 +203,20 @@ export async function share(doc, ids, o) {
   try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e.name !== "AbortError") { download(b, name); toast("Sharing didn't open, so the PDF was saved instead"); } }
 }
 // small pictures of every page
+// one page, full screen: swipe or use the arrows, tap the page to zoom
+function full(pdf, n) {
+  const o = document.createElement("div"); o.id = "pvfull"; o.innerHTML = `<div class="pg"><canvas></canvas></div><div class="pvbar"><button data-d="-1" aria-label="Page before">◀</button><span></span><button data-d="1" aria-label="Next page">▶</button><button data-x>✕ Close</button></div>`; document.body.append(o);
+  const pg = o.querySelector(".pg"), c = o.querySelector("canvas"), D = Math.min(3, window.devicePixelRatio || 1); let z = false, job = 0, sx = null;
+  const draw = async () => { const me = ++job, p = await pdf.getPage(n), v0 = p.getViewport({ scale: 1 }), fit = Math.min((pg.clientWidth - 12) / v0.width, (pg.clientHeight - 12) / v0.height), k = z ? Math.max(fit * 2.4, 1.4) : fit, v = p.getViewport({ scale: k * D }), t = document.createElement("canvas"); t.width = v.width; t.height = v.height; await p.render({ canvasContext: t.getContext("2d"), viewport: v }).promise; if (me !== job) return; c.width = v.width; c.height = v.height; c.getContext("2d").drawImage(t, 0, 0); c.style.width = v.width / D + "px"; c.style.height = v.height / D + "px"; o.querySelector("span").textContent = `${n} of ${pdf.numPages}`; };
+  const go = d => { const m = n + d; if (m < 1 || m > pdf.numPages) return; n = m; z = false; pg.scrollTo(0, 0); draw(); }, close = () => { removeEventListener("keydown", key); removeEventListener("resize", draw); o.remove(); }, key = e => { if (e.key === "Escape") close(); if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); };
+  o.querySelectorAll("[data-d]").forEach(b => b.onclick = () => go(+b.dataset.d)); o.querySelector("[data-x]").onclick = close; addEventListener("keydown", key); addEventListener("resize", draw);
+  c.onclick = () => { z = !z; draw(); }; pg.addEventListener("touchstart", e => { sx = e.touches.length === 1 && !z ? e.touches[0].clientX : null; }, { passive: true }); pg.addEventListener("touchend", e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1); }); draw();
+}
 let turn = 0;
 export async function preview(doc, ids, o, el, max = 60) {
   const me = ++turn; el.classList.add("busy"); const b = await makePdf(doc, ids, o), lib = await loadPdfjs(), pdf = await lib.getDocument({ data: await b.arrayBuffer() }).promise; if (me !== turn) return;
-  const note = document.createElement("p"); note.className = "mute"; note.textContent = `${pdf.numPages} page${pdf.numPages === 1 ? "" : "s"}${pdf.numPages > max ? `, first ${max} shown` : ""}. Changes above show here by themselves.`; const out = [note];
-  for (let i = 1; i <= Math.min(max, pdf.numPages); i++) { const pg = await pdf.getPage(i), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: 490 / Math.max(v0.width, v0.height) }), c = document.createElement("canvas"); c.width = v.width; c.height = v.height; await pg.render({ canvasContext: c.getContext("2d"), viewport: v }).promise; if (me !== turn) return; out.push(c); }
+  const note = document.createElement("p"); note.className = "mute"; note.textContent = `Tap a page to see it full screen. ${pdf.numPages} page${pdf.numPages === 1 ? "" : "s"}${pdf.numPages > max ? `, first ${max} shown` : ""}. Changes above show here by themselves.`; const out = [note];
+  for (let i = 1; i <= Math.min(max, pdf.numPages); i++) { const pg = await pdf.getPage(i), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: 490 / Math.max(v0.width, v0.height) }), c = document.createElement("canvas"); c.width = v.width; c.height = v.height; await pg.render({ canvasContext: c.getContext("2d"), viewport: v }).promise; if (me !== turn) return; c.tabIndex = 0; c.onclick = () => full(pdf, i); out.push(c); }
   el.replaceChildren(...out); el.classList.remove("busy");
 }
 // prints the same PDF, page by page
