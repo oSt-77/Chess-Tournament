@@ -11,6 +11,8 @@ E=[("King and queen","w","win","8/8/8/4k3/8/8/8/3QK3 w - - 0 1","Shrink his box 
 ("Pawn breakthrough","w","win","8/ppp3k1/8/PPP5/8/8/6K1/8 w - - 0 1","Push the middle pawn and give up two to let one through.",2),
 ("Queen against a pawn","w","win","8/8/8/8/6K1/8/3kp3/Q7 w - - 0 1","Check and pin until his king blocks his own pawn. Then bring your king one step.",3),
 ("Lucena: build a bridge","w","win","1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1","Check his king away, then put your rook on the 4th rank to block the side checks.",3),
+("Vancura: guard from the side","b","draw","R7/6k1/P4r2/8/4K3/8/8/8 b - - 0 1","Keep your rook on the side, watching the edge pawn. When his king comes to help, check him from the side.",3),
+("The short side","b","draw","5k2/R7/4K3/4P3/8/8/8/1r6 b - - 0 1","Keep your king on the side with fewer files, and your rook far away on the other side, ready to check.",3),
 ("Philidor: the third rank","b","draw","4k3/R7/7r/4P3/3K4/8/8/8 b - - 0 1","Keep your rook on your third rank. When the pawn steps there, go to the far end and check from behind.",3),
 ("The wrong bishop","b","draw","7k/8/6K1/7P/8/8/4B3/8 b - - 0 1","His bishop can't cover the corner square. Stay in the corner and it's a draw.",2),
 ("Extra pawn with rooks off","w","win","6k1/5ppp/8/8/8/8/PP3PPP/6K1 w - - 0 1","Make a passed pawn on the side where you have more. His king has to chase it, and yours eats the rest.",2)]

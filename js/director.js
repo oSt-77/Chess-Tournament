@@ -68,7 +68,7 @@ export function startDirector(opts) {
   }, e => F.recordError("state listener", e));
   sync.on("tv", v => { if (v && v.view) { tv = Object.assign(clone(DEFAULT_TV), v); board.changed(); } });
   sync.onStatus(() => status());
-  watchResults(); if (sync.mode === "cloud") setTimeout(() => PZL.topUp(), 9000);
+  watchResults(); if (localStorage.getItem("ct_lock") === doc.id) lockArb(); if (sync.mode === "cloud") setTimeout(() => PZL.topUp(), 9000);
   $("#nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; go(b.dataset.v); };
   render();
 }
@@ -99,11 +99,28 @@ function watchResults() {
   const r = T() ? T().round : 0;
   if (r === lastRound) return; lastRound = r;
   if (resUnsub) resUnsub();
-  if (!r) return;
+  if (!r) { resUnsub = sync.on("results/0", v => applyCheckins(v, true)); return; }
   resUnsub = sync.on("results/" + r, res => {
     const ch = mergeResults(doc, res);
     if (ch.length) { ch.forEach(c => F.log("result from " + (c.by || "arbiter"), `board ${c.b}: ${resText(c.r)}`)); commit("results merged", ch.length + " board(s)"); toast(ch.length === 1 ? `Board ${ch[0].b}: ${resText(ch[0].r)}${ch[0].by ? " (" + ch[0].by + ")" : ""}` : ch.length + " results came in"); }
   });
+}
+// check-ins tapped by arbiters
+function applyCheckins(v, clear) {
+  if (T() || !v) return; const L = []; for (const id in v) { const x = v[id]; if (!x || x.c == null) continue; let p = S().players.find(q => q.id === id);
+    if (!p && x.first && x.c) { p = { id, first: String(x.first).slice(0, 40), last: String(x.last || "").slice(0, 40), grade: x.grade ?? "", age: "", school: String(x.school || "").slice(0, 60), district: "", fam: "", here: true }; S().players.push(p); L.push(p.first + " " + p.last + " added"); }
+    else if (p && p.here !== !!x.c) { p.here = !!x.c; L.push(p.first + " " + p.last + (p.here ? " here" : " not here")); } if (clear) sync.remove("results/0/" + id).catch(() => {}); }
+  if (L.length) commit("check-in by an arbiter", L.join(", "));
+}
+// "Hand over this device": the same arbiter screen, run by this device itself. It works with no internet, and only check-in and results can be changed.
+let locked = null;
+async function lockArb() {
+  const { startArbiter } = await import("./views.js"); localStorage.setItem("ct_lock", doc.id); const subs = []; locked = { push: () => subs.forEach(f => f(clone(doc))) };
+  const b = document.createElement("button"); b.id = "lockb"; b.textContent = "🔒 Hold to unlock"; $(".hrow").append(b); $("#homeb").hidden = true; let t = 0; const off = () => { clearTimeout(t); b.textContent = "🔒 Hold to unlock"; };
+  b.onpointerdown = () => { b.textContent = "Keep holding…"; t = setTimeout(async () => { off(); if (await ask("Unlock this device? It goes back to full control of the tournament.", ["Unlock", "Stay locked"]) === 0) { localStorage.removeItem("ct_lock"); sessionStorage.setItem("ct_view_" + doc.id, T() ? "round" : "checkin"); location.reload(); } }, 2000); }; b.onpointerup = b.onpointerleave = b.onpointercancel = off; b.oncontextmenu = e => e.preventDefault();
+  history.pushState(null, ""); addEventListener("popstate", () => { if (locked) history.pushState(null, ""); }); keepAwake();
+  startArbiter({ tid: doc.id + "_here", div: null, askName: true, sync: { mode: sync.mode, get online() { return true; }, pending: 0, waiting: () => ({}), onStatus() {}, on(p, cb) { if (p === "state") { subs.push(cb); cb(clone(doc)); } else cb({}); return () => {}; },
+    async set(p, v) { const [, r, b2] = p.split("/"); if (r === "0") applyCheckins({ [b2]: v }); else if (T() && +r === T().round) { const ch = mergeResults(doc, { [b2]: v }); if (ch.length) commit("result on this device", `board ${b2}: ${resText(v.r)}${v.by ? " (" + v.by + ")" : ""}`); } } } });
 }
 const clearRoundResults = () => T() && sync.remove("results/" + T().round).catch(e => F.recordError("clearing results", e));
 function status() {
@@ -114,7 +131,7 @@ function status() {
 }
 
 // ---------- render ----------
-function render() {
+function render() { if (locked) return locked.push();
   $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view || ["fix", "share", "check", "help", "emcee", "look", "print", "nonet", "parents"].includes(view) && b.dataset.v === "more" || view === "tvc" && b.dataset.v === "tv"));
   $("#ttl").textContent = S().name || "Tournament";
   const here = S().players.filter(p => p.here).length;
@@ -222,7 +239,7 @@ function vCheckin() {
       <div style="display:grid;gap:6px"><button class="${p.here ? "here" : ""}" data-in="${p.id}">${p.here ? "Here ✓" : "Check in"}</button><button data-edit="${p.id}" style="min-height:34px;font-size:14px">Edit</button></div></div>`;
   });
   const letters = [...new Set(list.map(p => (key(p)[0] || "?").toUpperCase()))];
-  return `<div class="card">${impCard()}</div><div class="sticky"><div class="row" style="justify-content:space-between"><b>${here} of ${n} here</b><span class="mute">${noSch} without a school</span></div><div class="bar" style="margin:6px 0 8px"><i style="width:${n ? here / n * 100 : 0}%"></i></div>
+  return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="mute">Arbiters with your link or code can check players in from their own phones. Or hand them this device.</span><button id="hand" style="flex:none">Hand over</button></div><div class="card">${impCard()}</div><div class="sticky"><div class="row" style="justify-content:space-between"><b>${here} of ${n} here</b><span class="mute">${noSch} without a school</span></div><div class="bar" style="margin:6px 0 8px"><i style="width:${n ? here / n * 100 : 0}%"></i></div>
     <input id="cq" placeholder="Search first or last name" value="${esc(cq)}" autocomplete="off">
     <div class="pills" style="margin-top:8px">${[["all", "All"], ["out", "Not here yet"], ["in", "Here"], ["nosch", "No school"]].map(([k, l]) => `<button data-cf="${k}" class="${cfilter === k ? "on" : ""}">${l}</button>`).join("")}<button id="sortby">Letters by ${s.sortBy === "last" ? "last" : "first"} name ⇄</button></div></div>
     <div class="az">${letters.map(L => `<button data-az="${esc(L)}">${esc(L)}</button>`).join("")}</div>
@@ -391,7 +408,8 @@ function vShare() {
   const divs = T() ? T().divs.map(d => d.name) : S().divs.map(d => d[0]);
   const box = (title, url, note, qr) => `<div class="card"><h2>${title}</h2><p class="mute">${note}</p><div class="linkbox"><code>${esc(url)}</code><button data-copy="${esc(url)}">Copy</button></div>${qr ? `<div class="qr">${qrSvg(url)}</div>` : ""}</div>`;
   return `${sync.mode === "local" ? `<div class="warnbox">The cloud isn't connected yet, so these links only work on this device. They'll work everywhere once Firebase is set up.</div>` : ""}
-    ${box("👨‍⚖️ Arbiters", L({ t: doc.id, k: k.arb, r: "arb" }), "Send this to your arbiters. It opens their results page; they pick their division. Works on any phone, no sign-in.")}
+    ${box("👨‍⚖️ Arbiters", L({ t: doc.id, k: k.arb, r: "arb" }), "Send this to your arbiters. Before round 1 it shows check-in. Once you close check-in, it switches to results by itself. Works on any phone, no sign-in.")}
+    <div class="card"><h2>🔒 Hand over this device</h2><p class="mute">Turns this tablet or phone into an arbiter screen: check-in first, then results. Nothing else can be changed until you hold the lock button for 2 seconds. It works offline.</p><button class="main" id="hand">Lock to arbiter screen</button></div>
     ${divs.map((n, i) => `<div class="linkbox"><span class="mute">${esc(n)} only</span><button data-copy="${esc(L({ t: doc.id, k: k.arb, r: "arb", d: i }))}">Copy</button></div>`).join("")}
     <div class="card"><h2>🎟 One-time arbiter code</h2><p class="mute">For one person. They open <b>${esc(tvAddr())}</b>, type the code, and see only this tournament. It works once, within 24 hours.</p><div class="pills wrapp opt" id="invd">${[["", "All divisions"], ...divs.map((n, i) => [i, n + " only"])].map(([v, n]) => `<button data-invd="${v}" class="${String(invD) === String(v) ? "on" : ""}">${String(invD) === String(v) ? "✓ " : ""}${esc(n)}</button>`).join("")}</div><button class="main" id="invgo" style="margin-top:12px">Make a code</button>${invs.map((x, i) => `<div class="invc"><b>${x.code.slice(0, 3)} ${x.code.slice(3)}</b><span class="mute">${esc(x.who)}</span><button data-invc="${i}">Cancel</button></div>`).join("")}</div>
     ${box("📺 TV", L({ t: doc.id, k: k.tv, r: "tv" }), "Open on the laptop connected to the TV or projector, then full screen (F11, or F in the installed app).")}
@@ -595,6 +613,7 @@ function bind() {
   on("report", () => { const txt = F.report(doc, { role: "director", sync: sync.mode + (sync.online ? "" : " (offline)"), problem: $("#prob").value.trim() }); copyText(txt, $("#repout")); F.log("copied report"); });
   $$("[data-snap]").forEach(b => b.onclick = async () => { const sn = F.snapshots(doc.id)[+b.dataset.snap]; if (await ask(`Go back to "${sn.label}"? Anything after that is undone (a copy of now is saved first).`, ["Go back", "Cancel"]) !== 0) return;
     F.snapshot(doc, "Before going back"); const rev = doc.rev; doc = fixDoc(sn.doc); doc.rev = rev + 1; clearRoundResults(); watchResults(); commit("restored snapshot", sn.label); toast("Back to: " + sn.label); });
+  on("hand", async () => { if (await ask(T() ? "Lock this device to the results screen? Hold the lock button at the top for 2 seconds to get back." : "Lock this device to check-in? When check-in closes, it switches to results by itself. To close check-in, unlock here or use your other phone with the control link.", ["Lock it", "Cancel"]) === 0) lockArb(); });
   on("loadfix", async () => { try { const d = F.parseFixed($("#fixin").value); if (d.id !== doc.id && await ask("This data is from a different tournament. Load it here anyway?", ["Load it", "Cancel"]) !== 0) return;
     F.snapshot(doc, "Before loading a fixed copy"); const rev = doc.rev; doc = fixDoc(d); doc.id = doc.id || d.id; doc.rev = rev + 1; clearRoundResults(); watchResults(); commit("loaded fixed copy"); toast("Fixed copy loaded and checked"); } catch (e) { toast(e.message); } });
   on("sectest", async () => { $("#secout").innerHTML = `<p class="mute">Testing…</p>`; const r = await selfTest(doc.id); F.log("security test", r.map(x => x.ok).join(","));

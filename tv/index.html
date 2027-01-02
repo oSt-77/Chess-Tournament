@@ -11,8 +11,8 @@ button{font:inherit;font-weight:600;padding:1.3vh 2.6vh;border-radius:99vh;borde
 #note{min-height:1.5em;color:#b9bbc0;margin-top:2vh}iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}[hidden]{display:none!important}
 </style></head><body>
 <div id="pair"><div class="l"><img src="../icons/knight8-192.png" alt=""><h1>Connect this TV</h1><div id="code">·····</div>
-<ol><li>On your phone, open <b>Chess Cove</b> and your tournament</li><li>Tap <b>TV</b>, then <b>Connect a TV</b></li><li>Type this code</li></ol>
-<div><button id="full">Full screen: press OK</button><button id="last" hidden></button><button id="lesson">Chess class lesson</button><button id="back">Back to the app</button></div><div id="note" role="status">Getting a code…</div></div>
+<ol><li><b>Tournament:</b> open it on your phone, tap <b>TV</b>, then <b>Connect a TV</b></li><li><b>Class lesson:</b> open Classes on your phone and tap <b>TV</b></li><li>Type this code</li></ol>
+<div><button id="full">Full screen: press OK</button><button id="last" hidden></button><button id="stay" hidden>Stay here</button><button id="back">Back to the app</button></div><div id="note" role="status">Getting a code…</div></div>
 <div class="r"><div id="qr"></div><p>Or point your phone's camera here</p></div></div>
 <script src="../vendor/qrcode.js"></script>
 <script type="module">
@@ -21,19 +21,23 @@ import { keepAwake } from "../js/awake.js";
 const $ = id => document.getElementById(id), root = new URL("../", location.href).href, L = "ct_tvlast";
 keepAwake();
 const full = () => { const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) Promise.resolve(f.call(e)).catch(() => {}); };
-$("lesson").onclick = () => { location.href = root + "classes/tv/"; }; $("back").onclick = () => { location.href = root + "?home"; }; $("full").onclick = full; $("full").focus();
+$("back").onclick = () => { location.href = root + "?home"; }; $("full").onclick = full; $("full").focus();
 // OK (or a click) anywhere is enough, no matter what is highlighted
 addEventListener("keydown", e => { if ((e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) && document.activeElement === document.body) full(); });
 document.addEventListener("fullscreenchange", () => { $("full").hidden = !!document.fullscreenElement; });
 // the tournament opens inside this page, so full screen stays on
-function show(l) { if ($("pair").hidden) return; const f = document.createElement("iframe"); f.src = root + "?t=" + encodeURIComponent(l.t) + "&k=" + encodeURIComponent(l.k) + "&r=tv"; f.allow = "fullscreen; screen-wake-lock"; f.title = "Tournament"; document.body.append(f); $("pair").hidden = true; f.focus(); try { localStorage.setItem(L, JSON.stringify({ t: l.t, k: l.k, at: Date.now() })); } catch (e) {} }
-// was this TV showing a tournament in the last 12 hours? Go back to it by itself, unless someone presses something
+function show(l) { if ($("pair").hidden) return;
+  // a class lesson can use this same code: the lesson screen opens with it
+  if (l.t === "lesson") { stopAuto(); $("pair").hidden = true; const f = document.createElement("iframe"); f.src = root + "classes/tv/?c=" + encodeURIComponent(l.k); f.allow = "fullscreen; screen-wake-lock"; f.title = "Lesson"; document.body.append(f); f.focus(); try { localStorage.removeItem("ct_tvbeat"); } catch (e) {} return; }
+  const f = document.createElement("iframe"); f.src = root + "?t=" + encodeURIComponent(l.t) + "&k=" + encodeURIComponent(l.k) + "&r=tv"; f.allow = "fullscreen; screen-wake-lock"; f.title = "Tournament"; document.body.append(f); $("pair").hidden = true; f.focus(); const beat = () => { try { localStorage.setItem(L, JSON.stringify({ t: l.t, k: l.k, at: Date.now() })); localStorage.setItem("ct_tvbeat", Date.now()); } catch (e) {} }; beat(); setInterval(beat, 60000); }
+// Was this TV showing a tournament a few minutes ago (power blip, closed tab)? Go back by itself, unless someone stops it.
+// Any other time it only offers a button, so a TV used for a class never jumps to an old tournament.
 let auto = 0; const stopAuto = () => { clearInterval(auto); auto = 0; };
 try {
   const l = JSON.parse(localStorage.getItem(L));
   if (l && Date.now() - l.at < 432e5) {
-    const b = $("last"), nm = l.name || "the last tournament"; let n = 8; b.hidden = false; b.focus(); b.onclick = () => { stopAuto(); full(); show(l); };
-    const say = () => { b.textContent = auto ? `Reopening ${nm} in ${n}…` : "Reopen " + nm; }; auto = setInterval(() => { if (--n < 1) { stopAuto(); show(l); } else say(); }, 1000); say();
+    const b = $("last"), nm = l.name || "the last tournament"; let n = 15; const fresh = Date.now() - +localStorage.getItem("ct_tvbeat") < 9e5; b.hidden = false; if (fresh) { b.focus(); $("stay").hidden = false; $("stay").onclick = () => { stopAuto(); say(); $("stay").hidden = true; }; } b.onclick = () => { stopAuto(); full(); show(l); };
+    const say = () => { b.textContent = auto ? `Reopening ${nm} in ${n}…` : "Reopen " + nm; }; if (fresh) auto = setInterval(() => { if (--n < 1) { stopAuto(); show(l); } else say(); }, 1000); say();
     addEventListener("keydown", e => { if (auto && !/^(Enter| )$/.test(e.key)) { stopAuto(); say(); } });
   }
 } catch (e) {}

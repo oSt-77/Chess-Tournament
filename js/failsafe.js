@@ -2,7 +2,7 @@
 // Nothing here ever includes the secret link keys.
 import ENGINE from "./engine.js";
 
-export const APP_VERSION = "1.9.1";
+export const APP_VERSION = "2.0.0";
 const LOG_KEY = "ct_log", SNAP_KEY = id => "ct_snaps_" + id, MAX_LOG = 60, MAX_SNAPS = 15;
 const errors = [];
 let onCrash = () => {};

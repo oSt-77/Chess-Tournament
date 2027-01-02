@@ -1,0 +1,1 @@
+liberation.json holds Liberation Sans Regular and Bold, cut down to Latin letters. Copyright (c) 2012 Red Hat, Inc. and Google. SIL Open Font License 1.1: https://openfontlicense.org

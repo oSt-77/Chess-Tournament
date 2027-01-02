@@ -2,11 +2,15 @@
 <meta name="robots" content="noindex"><link rel="icon" href="../../icons/knight8-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap">
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:#10201a;color:#f6f2e7;font:400 2.8vh/1.35 Lexend,system-ui,sans-serif;overflow:hidden}[hidden]{display:none!important}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#111214;color:#f6f2e7;font:400 2.8vh/1.35 Lexend,system-ui,sans-serif;overflow:hidden}[hidden]{display:none!important}
 #pair{height:100%;padding:8vh 7vw;display:flex;flex-direction:column;justify-content:center}h1{font-size:5.6vh;line-height:1.1;margin:0 0 3vh;font-weight:800}#code{font-size:22vh;font-weight:800;letter-spacing:.1em;line-height:1;color:#e0b13a;margin:0 0 3vh}li{margin:.5em 0}
-button{align-self:flex-start;font:inherit;font-weight:600;padding:1.3vh 2.6vh;border-radius:99vh;border:.35vh solid #3d6b55;background:#1f4d3a;color:#fff;margin-top:2vh;cursor:pointer}button:focus{outline:.6vh solid #e0b13a}
-#show{height:100%;display:flex;align-items:center;gap:4vw;padding:3vh 4vw}#bd{flex:none;width:94vh;max-width:60vw}#bd svg{display:block;width:100%;height:auto}#tx{flex:1;min-width:0}#tx h2{font-size:6vh;line-height:1.12;margin:0 0 3vh;font-weight:800;overflow-wrap:anywhere}#tx p{font-size:4vh;margin:0 0 3vh}#mv{font-size:7vh;font-weight:800;color:#e0b13a}
-#ls{width:100%;padding:0 4vw}#ls h2{font-size:8vh;line-height:1.1;margin:0 0 5vh;font-weight:800;color:#e0b13a}#ls div{font-size:7vh;line-height:1.2;font-weight:600;margin:0 0 3.4vh;display:flex;gap:3vw}#ls div b{color:#e0b13a;min-width:1em}
+button{align-self:flex-start;font:inherit;font-weight:600;padding:1.3vh 2.6vh;border-radius:99vh;border:.35vh solid #4a4c50;background:#232528;color:#fff;margin-top:2vh;cursor:pointer}button:focus{outline:.6vh solid #e0b13a}
+#show{height:100%;display:flex;align-items:center;gap:3.5vw;padding:3vh 3.5vw}.bd{flex:none;width:94vh;max-width:58vw;border-radius:1vh}.bd svg{display:block;width:100%;height:auto}.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2.6vh;align-items:flex-start}.tx h2{font-size:6.2vh;line-height:1.15;margin:0;font-weight:800;overflow-wrap:anywhere}.tx p{font-size:4vh;margin:0;opacity:.85}.mv{font-size:9vh;line-height:1;font-weight:800;color:#e0b13a}
+.turn{font-size:4.4vh;font-weight:800;padding:.8vh 2.6vh;border-radius:99vh;border:.4vh solid #e0b13a}.turn.white{background:#fff;color:#111}.turn.black{background:#000;color:#fff}
+.vote{display:grid;gap:1.6vh;width:100%}.vote div{display:flex;align-items:center;gap:2vw;font-size:6.4vh;font-weight:800;line-height:1;padding:1.5vh 2vw;border-radius:1.6vh;color:#fff}.v0{background:#b93a4c}.v1{background:#2a64a3}.v2{background:#6b449c}.vote b{min-width:1.1em}
+.fb{font-size:7.5vh;line-height:1.05;font-weight:800}.fb.yes{color:#7ddc8b}.fb.try{color:#ffc46b;font-size:5vh}#show.yes .bd{outline:1vh solid #3fa357}#show.try .bd{outline:1vh solid #c98a2b}
+.tm{position:relative;width:100%;height:9vh;border-radius:1.6vh;background:#ffffff1c;overflow:hidden}.tm i{position:absolute;inset:0 auto 0 0;background:#e0b13a}.tm b{position:absolute;inset:0;z-index:1;display:grid;place-items:center;font-size:6vh;font-weight:800;text-shadow:0 0 1vh #000}
+.ls{width:100%;padding:0 4vw}.ls h2{font-size:8vh;line-height:1.1;margin:0 0 5vh;font-weight:800;color:#e0b13a}.ls div{font-size:7vh;line-height:1.2;font-weight:600;margin:0 0 3.4vh;display:flex;gap:3vw}.ls div b{color:#e0b13a;min-width:1em}
 </style></head><body>
 <div id="pair"><h1>Connect this TV to your lesson</h1><div id="code">·····</div><ol><li>On your phone, open <b>Chess Cove Classes</b></li><li>Tap <b>TV</b> at the top</li><li>Type this code</li></ol><button id="full">Full screen</button><p id="note" role="status">Getting a code…</p></div>
 <div id="show" hidden></div>

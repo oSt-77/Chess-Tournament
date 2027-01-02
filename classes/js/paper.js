@@ -79,6 +79,33 @@ export async function invoicePdf(o) {
   o.rows.forEach(([s, R], i) => { K.room(44, head); if (i) K.y += 14; K.t(X[0], s, 12, 1); K.y += 17; R.forEach(r => { K.room(18, head); K.t(X[0], r[0], 11); K.t(X[1], r[1], 11); K.t(X[2] + 22, r[2], 11, 0, INK, { align: "right" }); K.t(X[3], r[3], 10.5); K.t(X[4], r[4], 11, 0, INK, { align: "right" }); K.y += 17; }); });
   K.room(50); K.y += 4; K.rule(80); K.y += 22; K.t(440, "Total", 14, 1); K.t(564, o.total, 16, 1, INK, { align: "right" }); return K.d.output("blob");
 }
+// ---------- the club's own invoice form ----------
+// The form is a PDF the coach adds once; it stays on this device. Its top part is kept exactly as it is (letterhead, number, date).
+// The old rows and total are erased, the lines stay, and the new rows are typed in.
+const F = { l: 40, r: 580, top: 340, end: 640, col: { d: 76, s: 128, n: 350, rate: 446, amt: 535 }, tot: [498, 535, 657] };
+export async function readForm(blob) {
+  const { loadPdfjs } = await import("../../js/parse.js"), L = await loadPdfjs(), doc = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise, pg = await doc.getPage(1), v1 = pg.getViewport({ scale: 1 }), K = 3.5, v = pg.getViewport({ scale: K * 612 / v1.width }), c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
+  const x = c.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: x, viewport: v }).promise;
+  const W = c.width, H = c.height, I = x.getImageData(0, 0, W, H), D = I.data, lum = i => .3 * D[i * 4] + .59 * D[i * 4 + 1] + .11 * D[i * 4 + 2], a = Math.round(F.l * K), b = Math.round(F.r * K), ys = [];
+  // long horizontal lines are the rows of the table
+  for (let y = Math.round(300 * K); y < Math.min(H, Math.round(F.end * K)); y++) { let run = 0, best = 0; for (let i = a; i < b; i++) { if (lum(y * W + i) < 190) { if (++run > best) best = run; } else run = 0; } if (best > (b - a) * .28) { const z = y / K; if (!ys.length || z - ys[ys.length - 1] > 8) ys.push(z); else ys[ys.length - 1] = z; } }
+  let rows = ys.filter(y => y > 355 && y < 635); const g = rows.slice(1).map((y, i) => y - rows[i]), m = [...g].sort((p, q) => p - q)[Math.floor(g.length / 2)]; if (rows.length < 6 || !(m > 10 && m < 40)) throw new Error("I couldn't find the table on that page. Add the PDF of an invoice you've sent the club before.");
+  // erase everything that isn't a line, from the first row down
+  const y0 = Math.round((rows[0] + 1) * K), y1 = Math.min(H, Math.round(780 * K)), keep = new Uint8Array(W * H), dark = i => lum(i) < 215;
+  for (let y = y0; y < y1; y++) for (let i = a, s = -1; i <= b; i++) { const k = i < b && dark(y * W + i); if (k && s < 0) s = i; if (!k && s >= 0) { if (i - s > 30 * K) keep.fill(1, y * W + s, y * W + i); s = -1; } }
+  for (let i = a; i < b; i++) for (let y = y0, s = -1; y <= y1; y++) { const k = y < y1 && dark(y * W + i); if (k && s < 0) s = y; if (!k && s >= 0) { if (y - s > 15 * K) for (let z = s; z < y; z++) keep[z * W + i] = 1; s = -1; } }
+  for (let y = y0; y < y1; y++) for (let i = a; i < b; i++) { const p = y * W + i; if (keep[p] || keep[p - 1] || keep[p + 1] || keep[p - W] || keep[p + W]) continue; if (lum(p) < 252) { D[p * 4] = D[p * 4 + 1] = D[p * 4 + 2] = 255; } }
+  x.putImageData(I, 0, 0); return { img: c.toDataURL("image/jpeg", .93), rows };
+}
+// rows: [school, [[date, what, students, rate, amount], ...]], the way the club groups them, with an empty row between schools
+export async function formPdf(form, groups, total) {
+  const d = new (await loadPdf())({ unit: "pt", format: "letter", compress: true }), fonts = await (await fetch(new URL("../../vendor/liberation.json", import.meta.url))).json(); for (const k in fonts) { d.addFileToVFS(`ls-${k}.ttf`, fonts[k]); d.addFont(`ls-${k}.ttf`, "ls", k); }
+  const N = form.rows.length - 1, P = [[]]; groups.forEach(([, g]) => { let q = [...g]; if (P[P.length - 1].length && P[P.length - 1].length + 1 + q.length > N) P.push([]); if (P[P.length - 1].length) P[P.length - 1].push(null); while (q.length) { const room = N - P[P.length - 1].length; if (room <= 0) { P.push([]); continue; } P[P.length - 1].push(...q.splice(0, room)); } });
+  const T = (t, x, y, s, b, al, max) => { d.setFont("ls", b ? "bold" : "normal"); d.setFontSize(s); t = safe(t); while (max && s > 7 && d.getTextWidth(t) > max) d.setFontSize(s -= .5); d.setTextColor(0); d.text(t, x, y, { align: al || "left" }); };
+  P.forEach((L, i) => { if (i) d.addPage(); d.addImage(form.img, "JPEG", 0, 0, 612, 792, "form", "FAST"); L.forEach((r, k) => { if (!r) return; const y = (form.rows[k] + form.rows[k + 1]) / 2 + 4; T(r[0], F.col.d, y, 11, 0, "center"); T(r[1], F.col.s, y, 11, 0, "left", 200); T(r[2], F.col.n, y, 11, 0, "center"); T(r[3], F.col.rate, y, 11, 0, "center", 88); T(r[4], F.col.amt, y, 11, 0, "center"); });
+    T("TOTAL:", F.tot[0], F.tot[2], 14, 1, "right"); if (i === P.length - 1) T(total, F.tot[1], F.tot[2] - 1, 12, 1, "center"); if (P.length > 1) T(`Page ${i + 1} of ${P.length}`, 563, 760, 8, 0, "right"); });
+  return d.output("blob");
+}
 // photos of paper sheets, cleaned up and put in one PDF
 export async function photoPdf(list) { const d = new (await loadPdf())({ unit: "pt", format: "letter", compress: true }); list.forEach((c, i) => { const land = c.width > c.height; if (i || land) { d.addPage("letter", land ? "l" : "p"); if (!i) d.deletePage(1); } const W = land ? 792 : 612, H = land ? 612 : 792, k = Math.min((W - 24) / c.width, (H - 24) / c.height); d.addImage(c.toDataURL("image/jpeg", .82), "JPEG", (W - c.width * k) / 2, (H - c.height * k) / 2, c.width * k, c.height * k); }); return d.output("blob"); }
 

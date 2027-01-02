@@ -1,4 +1,3 @@
-nav.tabs.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .gb{width:100%;max-width:min(520px,calc(100dvh - 300px));min-width:280px;margin:8px auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}.gb svg{display:block;width:100%;height:auto}.gb.live{cursor:pointer}
 .rate{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.rate b{font-size:30px;font-weight:800}
 .msg{min-height:30px;text-align:center;font-weight:600;margin:6px 0}.msg.good{color:light-dark(#145c32,#a6dcb8)}.msg.bad{color:light-dark(#8c1d18,#f3b8b3)}

@@ -15,7 +15,7 @@ export function apply(L = get()) {
 }
 export function view() {
   const L = get(), row = (k, o) => `<div class="pills wrapp">${o.map(([v, n]) => `<button data-lk="${k}" data-v2="${v}" class="${L[k] === v ? "on" : ""}">${n}</button>`).join("")}</div>`;
-  return `<div class="card"><h2>App look</h2><p class="mute">Only changes this device. The TV and the parents' page have their own themes.</p>
+  return `<div class="card"><h2>Appearance</h2><p class="mute">Only changes this device. The TV and the parents' page have their own themes.</p>
     <h3>Colors</h3><div class="pals">${PALS.map(p => `<button data-lk="pal" data-v2="${p[0]}" class="${L.pal === p[0] ? "on" : ""}"><i style="background:linear-gradient(135deg,${p[2]} 50%,${p[4]} 50%);box-shadow:inset 0 -6px 0 ${p[3]}"></i>${p[1]}</button>`).join("")}</div>
     <h3>Light or dark</h3>${row("mode", [["auto", "Match my phone"], ["light", "Light"], ["dark", "Dark"]])}
     <h3>Tabs</h3>${row("nav", [["bottom", "Bottom"], ["top", "Top"], ["side", "Left side (tablet, laptop)"]])}
