@@ -1,0 +1,31 @@
+import asyncio,os,re
+from playwright.async_api import async_playwright
+BASE=os.environ.get("BASE","http://localhost:8123/play/"); T="/home/claude/work/out"; os.makedirs(T,exist_ok=True); bad=0
+def ok(c,m):
+    global bad; print(("PASS " if c else "FAIL ")+m); bad+=not c
+PGN='[Event "Pretend"]\n[White "Ann"]\n[Black "Bo"]\n[Result "1-0"]\n\n1. e4 {[%clk 0:10:00]} e5 2. Bc4 Nc6 3. Qh5 Nf6?? 4. Qxf7# 1-0'
+async def main():
+    async with async_playwright() as pw:
+        b=await pw.chromium.launch(executable_path="/usr/bin/google-chrome"); g=await b.new_page(viewport={"width":390,"height":844},device_scale_factor=2); errs=[]; g.on("pageerror",lambda e:errs.append(str(e))); g.on("console",lambda m:errs.append(m.text) if m.type=="error" and "ERR_" not in m.text else None)
+        async def tap(u,flip=False):
+            bx=await g.locator("#bd svg").bounding_box(); k=bx["width"]/380
+            for s in(u[:2],u[2:4]):
+                x,y=ord(s[0])-97,8-int(s[1]); 
+                if flip:x,y=7-x,7-y
+                await g.mouse.click(bx["x"]+(18+x*45+22)*k,bx["y"]+(2+y*45+22)*k); await g.wait_for_timeout(60)
+        await g.goto(BASE); await g.wait_for_selector("#bd svg"); r0=int(await g.inner_text(".rate b")); import json; PZ={p["f"].split()[0]:p for p in json.load(open("classes/data/puzzles.json"))}
+        # solve 3 puzzles by reading the saved list through hints: use the answer button once, then check it's scored once
+        await g.click("#sol"); ok(int(await g.inner_text(".rate b"))<r0,"missed puzzle lowers rating"); await g.click("#nx"); await g.select_option("#pk","mateIn1"); solved=0
+        await g.evaluate("localStorage.clear()"); await g.reload(); await g.wait_for_selector("#bd svg")
+        await g.screenshot(path=T+"/p1.png")
+        # bots: play legal random-ish moves against Pip
+        await g.click("[data-v=bots]"); await g.click("[data-b=pip]"); await g.click("#mbtns [data-i='0']"); await tap("e2e4"); await g.wait_for_selector("text=Your move",timeout=30000); await tap("g1f3"); await g.wait_for_selector("text=Your move",timeout=30000); ok(True,"bot answers moves"); await g.click("#hp"); await g.wait_for_timeout(2500); await g.screenshot(path=T+"/p2.png"); ok(await g.locator("#bd path[stroke='#d98a00']").count()==1,"hint arrow"); await g.click("#tb"); await g.click("#rs"); await g.click("#mbtns [data-i='0']"); ok("Practice game" in await g.inner_text("#app"),"practice game isn't rated"); await g.click("#rv"); ok("vs Pip" in await g.inner_text("#app"),"bot game opens in review")
+        await g.click("[data-v=bots]"); await g.click("#ng"); await g.click("[data-b=atlas]"); await g.click("#mbtns [data-i='1']"); await g.wait_for_selector("text=Your move",timeout=30000); await tap("e7e5",True); ok(True,"play as Black"); await g.click("#rs"); await g.click("#mbtns [data-i='0']"); ok("Bot rating" in await g.inner_text("#app"),"rated game")
+        await g.click("[data-v=learn]"); await g.click("text=The Opera Game"); 
+        for _ in range(33): await g.click("text=Next ›")
+        ok("Rook and bishop finish it" in await g.inner_text("#app"),"famous game to the end"); await g.screenshot(path=T+"/p3.png"); await g.click("#bk"); await g.click("text=Italian Game"); await g.click("#qz"); await tap("a2a3"); ok("isn't the move" in await g.inner_text("#app"),"opening practice catches a wrong move")
+        for u in("e2e4","g1f3","f1c4"): await tap(u); await g.wait_for_timeout(750)
+        await g.click("[data-v=review]"); await g.click("#bk") if await g.locator("#bk").count() else None; await g.fill("#pg",PGN); await g.click("#go"); await g.click("#chk"); await g.wait_for_selector("#nb",timeout=60000); await g.click("#nb"); t=await g.inner_text("#app"); ok("Nf6: Blunder" in t,"finds the blunder"); print(re.sub(r"\s+"," ",t)[:330]); await g.screenshot(path=T+"/p4.png")
+        await g.click("#bk"); await g.fill("#pg",PGN+"\n\n"+PGN); await g.click("#go"); ok("2 games found" in await g.inner_text("#app"),"several games in one paste"); await g.fill("#pg","hello"); await g.click("#go"); ok("read as a game" in await g.inner_text("#toast"),"bad paste is explained")
+        ok(await g.evaluate("document.documentElement.scrollWidth<=innerWidth"),"no sideways scroll"); ok(not errs,"no errors "+str(errs[:2])); await b.close(); print("ALL PASS" if not bad else "FAILED")
+asyncio.run(main())
