@@ -1,11 +1,10 @@
 // Offline support. Change VERSION on every update; the app then offers "Update ready" instead of switching mid-event.
-const VERSION = "ct-1.1.0";
-const LOGOS = ["knight", "swiss", "redboard", "split", "crown", "podium", "clock", "rounds"];
+const VERSION = "ct-1.2.0";
 // the photo reader (vendor/ocr, 9 MB) and the PDF reader are saved the first time they are used
 const FILES = ["./", "index.html", "board.html", "results.html", "css/app.css", "firebase-config.js", "data/emcee.json",
   ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet"].map(x => `js/${x}.js`),
   "vendor/qrcode.js", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
-  ...LOGOS.flatMap(l => [`icons/${l}-180.png`, `icons/${l}-192.png`, `manifest-${l}.webmanifest`])];
+  "manifest.webmanifest", ...["icons/cove-180.png", "icons/cove-192.png", "icons/cove-512.png", "icons/knight-line.svg", "css/tour.svg", "css/wave1.svg", "css/wave2.svg"]];
 
 // cache: "reload" skips the browser's own short-term cache, so an update never installs a stale copy of a file
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" }))))));

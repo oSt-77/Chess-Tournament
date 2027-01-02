@@ -2,7 +2,7 @@
 // Nothing here ever includes the secret link keys.
 import ENGINE from "./engine.js";
 
-export const APP_VERSION = "1.1.0";
+export const APP_VERSION = "1.2.0";
 const LOG_KEY = "ct_log", SNAP_KEY = id => "ct_snaps_" + id, MAX_LOG = 60, MAX_SNAPS = 15;
 const errors = [];
 let onCrash = () => {};
@@ -48,7 +48,7 @@ export function health(doc) {
 // ---- the report ----
 export function report(doc, { role, sync, problem = "" } = {}) {
   const T = doc && doc.T, h = health(doc), L = [];
-  L.push(`CHESS TOURNAMENT APP REPORT (v${APP_VERSION})`);
+  L.push(`CHESS COVE APP REPORT (v${APP_VERSION})`);
   L.push(`What went wrong: ${problem || "(type it here)"}`);
   L.push(`Time: ${new Date().toLocaleString()} · Role: ${role || "director"} · Sync: ${sync || "unknown"}`);
   L.push(`Tournament: ${doc ? doc.setup.name : "none"}${T ? `, round ${T.round} of ${T.rounds}${T.final ? " (final)" : ""}` : " (not started)"}`);

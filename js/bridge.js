@@ -8,11 +8,13 @@ const noSchool = s => !s || /^(n\/a|home ?school(ed)?)$/i.test(s.trim());
 
 // ---------- names: full (unique) for the TV and staff, first name + last initial for families ----------
 export function names(T) {
-  const all = T.divs.flatMap(d => Object.values(d.players)), full = {}, ini = {}, cf = {}, ci = {};
-  const fl = p => `${p.first} ${p.last || ""}`.trim(), il = p => p.last ? `${p.first} ${p.last[0]}.` : p.first;
-  all.forEach(p => { cf[fl(p).toLowerCase()] = (cf[fl(p).toLowerCase()] || 0) + 1; ci[il(p).toLowerCase()] = (ci[il(p).toLowerCase()] || 0) + 1; });
+  const all = T.divs.flatMap(d => Object.values(d.players)), full = {}, ini = {}, cf = {};
+  const fl = p => `${p.first} ${p.last || ""}`.trim(), il = (p, k = 1) => p.last ? `${p.first} ${p.last.slice(0, k)}.` : p.first, same = (p, k) => all.filter(q => il(q, k).toLowerCase() === il(p, k).toLowerCase());
+  all.forEach(p => { cf[fl(p).toLowerCase()] = (cf[fl(p).toLowerCase()] || 0) + 1; });
   const n = {};
-  all.forEach(p => { const k = fl(p).toLowerCase(); full[p.id] = cf[k] > 1 ? `${fl(p)} (${n[k] = (n[k] || 0) + 1})` : fl(p); ini[p.id] = ci[il(p).toLowerCase()] > 1 ? full[p.id] : il(p); });
+  all.forEach(p => { const k = fl(p).toLowerCase(); full[p.id] = cf[k] > 1 ? `${fl(p)} (${n[k] = (n[k] || 0) + 1})` : fl(p); 
+    // two "Jade P."? add one more letter (Jade Pa., Jade Pe.), at most 3, otherwise a number. Never the whole last name: this page is public.
+    const len = [1, 2, 3].find(j => same(p, j).length === 1 && (j === 1 || same(p, 1).every(q => (q.last || "").length > j))); ini[p.id] = len ? il(p, len) : `${il(p)} (${same(p, 1).indexOf(p) + 1})`; });
   return { full, ini };
 }
 // before round 1 there is no tournament object yet: show the planned groups

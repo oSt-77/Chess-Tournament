@@ -47,18 +47,24 @@ function dead() {
   $("#app").innerHTML = `<div class="card"><h2>This link doesn't work</h2><p class="mute">It may have been turned off or copied wrong. Ask the tournament director for a new link.</p></div>`;
 }
 
+// opened from the home screen icon (installed), or in a browser tab?
+const installed = () => matchMedia("(display-mode: standalone),(display-mode: fullscreen),(display-mode: minimal-ui)").matches || navigator.standalone === true;
+let instEv = null; const hasPrompt = () => !!instEv;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); instEv = e; if ($("#inst")) home(); });
+addEventListener("appinstalled", () => { instEv = null; const c = $("#inst"); if (c) c.innerHTML = `<h2>Installed</h2><p class="mute">Open Chess Cove from your home screen from now on.</p>`; });
 function lookPage() { $("#app").innerHTML = `<button id="bk" style="margin-top:12px">‹ Back</button>` + Look.view(); $("#bk").onclick = home; Look.bind(lookPage); }
 function home() {
   $("#nav").style.display = "none"; document.body.classList.add("nonav");
-  $("#ttl").textContent = "Chess Tournament"; $("#status").textContent = cloudReady() ? "Cloud connected" : "This device only (cloud not set up yet)";
+  $("#ttl").textContent = "Chess Cove"; $("#sync").hidden = true; $("#status").textContent = cloudReady() ? "Cloud connected" : "This device only (cloud not set up yet)";
   const L = my();
   $("#app").innerHTML = `<div class="card home"><h2>Your tournaments</h2>${L.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
     <button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button></div>
   <div class="card"><h2>Got a link from the director?</h2><p class="mute">Just open it. Arbiter, TV and parents' links go straight to the right page.</p></div>
-  <div class="card"><h2>App look</h2><p class="mute">Colors, light or dark, layout, text size and the home screen icon.</p><button id="look">🎨 Change the look</button></div>
-  <div class="card"><h2>Put it on your home screen</h2><p class="mute">iPhone: Safari > Share > Add to Home Screen. Android: Chrome menu > Install app. It then opens like an app, full screen.</p></div>
+  <div class="card"><h2>App look</h2><p class="mute">Colors, light or dark, layout, text size and backgrounds.</p><button id="look">🎨 Change the look</button></div>
+  ${installed() ? "" : `<div class="card" id="inst"><h2>Install the app</h2><p class="mute">${hasPrompt() ? "Puts Chess Cove on your home screen. It opens full screen and works like any other app." : /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "Open this page in Safari, tap Share, then Add to Home Screen." : "Open your browser's menu, then tap Install app or Add to Home screen."}</p>${hasPrompt() ? `<button class="main" id="doinst">Install</button>` : ""}</div>`}
   <div class="card"><details><summary>Remove a tournament from this phone</summary>${L.map(x => `<div class="spot"><span>${esc(x.name)}</span><button data-del="${esc(x.tid)}">Remove</button></div>`).join("") || `<p class="mute">Nothing to remove.</p>`}<p class="mute">Removes it from this list only. Keep a copy of the control link if you might need it again.</p></details></div>
-  <p class="mute" style="text-align:center">Version ${F.APP_VERSION} · <button id="chk" class="lk">Check for updates</button></p>`;
+  <p class="mute foot">Version ${F.APP_VERSION} · <button id="chk" class="lk">Check for updates</button></p>`;
+  if ($("#doinst")) $("#doinst").onclick = async () => { const e = instEv; if (!e) return; instEv = null; e.prompt(); const r = await e.userChoice; F.log("install", r.outcome); if (r.outcome !== "accepted") home(); };
   $("#look").onclick = lookPage; $("#chk").onclick = () => window.CTUPDATE(true);
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const m = my().find(x => x.tid === b.dataset.open); location.href = base + "?" + new URLSearchParams({ t: m.tid, k: m.keys.owner }); });
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (await ask("Remove this tournament from this phone's list?", ["Remove", "Cancel"]) !== 0) return; saveMy(my().filter(x => x.tid !== b.dataset.del)); home(); });

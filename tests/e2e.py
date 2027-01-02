@@ -40,7 +40,7 @@ async def main():
             if r<5: await d.click('#pair'); await d.wait_for_timeout(200)
             if r==4: await v.wait_for_timeout(1500); print("parents locked:",'🔒' in await v.inner_text('#up'), "results leaked:", await v.locator('.bd .win').count())
         await t.wait_for_timeout(600); print("tv with last round in:",(await tf.locator('#main').inner_text())[:90].replace('\n',' | '))
-        await v.click('#tabs [data-t=stand]'); print("parents header:",await v.inner_text('#up')); await v.click('.row'); print("games shown:",await v.locator('.det div').count()); await v.screenshot(path=OUT+'res_stand.png')
+        print('tabs:',await v.locator('#tabs button').all_inner_texts()); await v.click('#tabs [data-t=stand]'); print("parents header:",await v.inner_text('#up')); await v.click('.row'); print("games shown:",await v.locator('.det div').count()); await v.screenshot(path=OUT+'res_stand.png')
         await v.click('#tabs [data-t=learn]'); print("chess corner:",'Minnesota' in await v.inner_text('#main')); await v.click('#tabs [data-t=how]'); print("how tiebreaks has SB:",'Sonneborn' in await v.inner_text('#main'))
         await d.click('#finish'); await d.click('#nav [data-v="tv"]'); await f.locator('.tabs a[href="#cer"]').click(); await d.wait_for_timeout(500); await d.screenshot(path=OUT+'awards.png'); print("winners listed:",await f.locator('.cerb').count())
         await f.locator('.cerb').first.click(); await t.wait_for_timeout(1500); await t.screenshot(path=OUT+'tv_spot.png')

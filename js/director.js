@@ -342,7 +342,7 @@ function bind() {
   // emcee, look, updates
   $$("[data-em]").forEach(b => b.onclick = () => { emI = +b.dataset.em; emEdit = false; render(); scrollTo(0, 0); const o = $("#emp .on"); if (o) o.scrollIntoView({ block: "nearest", inline: "center" }); });
   on("emedit", () => { emEdit = true; render(); }); on("emcancel", () => { emEdit = false; render(); });
-  on("emsave", () => { s.cards[emI] = $("#emt").value.trim(); emEdit = false; commit("emcee card", emI); }); on("emreset", () => { delete s.cards[emI]; emEdit = false; commit("emcee card reset", emI); });
+  on("emsave", () => { s.cards[EM.cardId(emI)] = $("#emt").value.trim(); emEdit = false; commit("emcee card", emI); }); on("emreset", () => { delete s.cards[EM.cardId(emI)]; emEdit = false; commit("emcee card reset", emI); });
   $$("[data-emd]").forEach(i => i.onchange = () => { s.emcee[i.dataset.emd] = i.value.trim(); commit("emcee details", i.dataset.emd); }); on("emcopy", () => copyText(EM.all(doc)));
   if (view === "look") Look.bind(render);
   on("chkupd", () => window.CTUPDATE && window.CTUPDATE(true));

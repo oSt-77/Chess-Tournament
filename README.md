@@ -1,4 +1,4 @@
-# Chess Tournament
+# Chess Cove
 
 A phone app for running scholastic Swiss chess tournaments: check-in, pairings, results from arbiters, a live TV screen and a parents' page. It installs from a link (Add to Home Screen) and needs no app store.
 
@@ -19,7 +19,7 @@ A phone app for running scholastic Swiss chess tournaments: check-in, pairings, 
 - `js/bridge.js`: turns the app's tournament into what those two pages read. `js/core.js`: ranking code shared by the app, TV and parents' page
 - `js/engine.js`: Swiss pairing. `js/model.js`: divisions, even split. `js/sync.js`: Firebase
 - `js/parse.js`: reads rosters from PDF, Excel, CSV, photos and scans, all on the device
-- `js/sheet.js`: player form that stays above the keyboard. `js/emcee.js` + `data/emcee.json`: emcee script. `js/look.js`: app colors, layouts, icons
+- `js/sheet.js`: player form that stays above the keyboard. `js/emcee.js` + `data/emcee.json`: emcee script. `js/look.js`: app colors, layouts, backgrounds
 - `js/failsafe.js`: action log, crash banner, snapshots, Copy for Claude report
 - `database.rules.json`: who may read or change what (paste into Firebase > Realtime Database > Rules)
 - `vendor/`: Firebase SDK 13.4.0, pdf.js 3.11.174, qrcode-generator 1.4.4, Tesseract.js 5.1.1 (photo reading)
