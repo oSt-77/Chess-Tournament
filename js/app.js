@@ -41,7 +41,7 @@ async function main() {
   // with a copy on this phone, start right away and connect in the background (works with no internet)
   const go = sync.join(), mine = role === "director" && localStorage.getItem("ct_doc_" + tid);
   if (mine) { go.catch(() => {}); sync.onDead(refused); } else { try { await go; } catch (e) { return refused(e); } sync.onDead(refused); }
-  if (role === "tv") { const { startTv } = await import("./tv.js"); return startTv({ sync, tid, viewerUrl: viewer() }); }
+  if (role === "tv") { const { startTv } = await import("./tv.js"); return startTv({ sync, tid, key, viewerUrl: viewer() }); }
   if (role === "arb") { const { startArbiter } = await import("./views.js"); getCurrent = () => ({ doc: null, role: "arbiter", sync }); return startArbiter({ sync, tid, div: div == null || div === "" ? null : +div, onName: name => saveLink({ tid, k: key, d: div, name }) }); }
   // director (control link)
   let L = my(), m = L.find(x => x.tid === tid);
@@ -86,12 +86,12 @@ function askClub(wrong) {
 function home() {
   $("#nav").style.display = "none"; document.body.classList.add("nonav");
   $("#ttl").textContent = "Chess Cove"; $("#sync").hidden = true; $("#status").textContent = cloudReady() ? "Cloud connected" : "This device only (cloud not set up yet)";
-  const L = my(), K = links(), pair = P.get("pair");
+  const L = my(), K = links(), pair = P.get("pair"), bigCard = `<div class="card"><h2>Big screen</h2><p class="mute">On a TV, or a laptop, tablet or spare phone plugged into a TV or projector. Your own phone stays the remote.</p><button id="astv">📺 Use this screen as a TV</button></div>`;
   if (pair) return pairPage(pair, L);
   $("#app").innerHTML = `<div class="card home"><h2>Your tournaments</h2>${L.length || K.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}${K.map((x, i) => `<button data-link="${i}"><span><b>${esc(x.name || "Tournament")}</b> <em class="role">Arbiter${x.d ? ", division " + (+x.d + 1) : ""}</em><br><span class="mute">Opened ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
     ${K.length && !L.length ? `<button id="new" class="lk" style="margin-top:12px">Running your own tournament? Start one</button>` : `<button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button>`}</div>
-  <div class="card"><h2>Got a code or a link?</h2><p class="mute">Arbiters: type the 6-character code from the director, or paste the link. The tournament stays in your list above.</p><div class="linkbox"><input id="lkin" placeholder="Code or link" autocomplete="off" autocapitalize="off" aria-label="Tournament link"><button class="main" id="lkgo">Open</button></div></div>
-  <div class="card"><h2>Big screen</h2><p class="mute">On a laptop, tablet or spare phone plugged into a TV or projector. Your own phone stays the remote.</p><button id="astv">📺 Use this screen as a TV</button></div>
+  ${!navigator.maxTouchPoints && innerWidth >= 900 ? bigCard : ""}<div class="card"><h2>Got a code or a link?</h2><p class="mute">Arbiters: type the 6-character code from the director, or paste the link. The tournament stays in your list above.</p><div class="linkbox"><input id="lkin" placeholder="Code or link" autocomplete="off" autocapitalize="off" aria-label="Tournament link"><button class="main" id="lkgo">Open</button></div></div>
+  ${!navigator.maxTouchPoints && innerWidth >= 900 ? "" : bigCard}
   <div class="card"><h2>App look</h2><p class="mute">Colors, light or dark, layout, text size and backgrounds.</p><button id="look">🎨 Change the look</button></div>
   ${installed() ? "" : `<div class="card" id="inst"><h2>Install the app</h2><p class="mute">${hasPrompt() ? "Puts Chess Cove on your home screen. It opens full screen and works like any other app." : /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "Open this page in Safari, tap Share, then Add to Home Screen." : "Open your browser's menu, then tap Install app or Add to Home screen."}</p>${hasPrompt() ? `<button class="main" id="doinst">Install</button>` : ""}</div>`}
   <div class="card"><details><summary>Remove a tournament from this phone</summary>${L.map(x => `<div class="spot"><span>${esc(x.name)}</span><button data-del="${esc(x.tid)}">Remove</button></div>`).join("") + K.map((x, i) => `<div class="spot"><span>${esc(x.name || "Tournament")} (arbiter)</span><button data-dell="${i}">Remove</button></div>`).join("") || `<p class="mute">Nothing to remove.</p>`}<p class="mute">Removes it from this list only. Keep a copy of the control link if you might need it again.</p></details></div>
@@ -121,6 +121,7 @@ function home() {
 // Updates: the phone fetches a new version in the background, then asks. It never switches by itself, so nothing changes mid-tournament.
 const say = t => toast(t);
 async function offer(w) {
+  if (role === "tv") return w.postMessage("skip"); // a TV updates by itself
   let n = {}; try { n = await (await fetch("whatsnew.json?" + Date.now(), { cache: "no-store" })).json(); } catch (e) {}
   const b = $("#updbar"), c = getCurrent(), busy = c.doc && c.doc.T && !c.doc.T.final; b.hidden = false;
   b.innerHTML = `<div><b>Update ready${n.version ? ": version " + esc(n.version) : ""}</b>${(n.notes || []).length ? `<ul>${n.notes.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${busy ? `<p>A tournament is running. Your data is safe either way, but it's best to update after the event.</p>` : ""}</div><div class="row"><button id="updgo">Update now</button><button id="updno">Later</button></div>`;
@@ -132,13 +133,13 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
     const had = !!navigator.serviceWorker.controller;
     if (reg.waiting && had) offer(reg.waiting);
     reg.addEventListener("updatefound", () => { const w = reg.installing; w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) offer(w); }); });
-    let reloaded = false; navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+    let reloaded = false; navigator.serviceWorker.addEventListener("controllerchange", () => { const last = +sessionStorage.getItem("ct_rl") || 0; if (had && !reloaded && Date.now() - last > 30000) { reloaded = true; sessionStorage.setItem("ct_rl", Date.now()); location.reload(); } });
     window.CTUPDATE = async manual => {
       try { await reg.update(); if (reg.waiting) return offer(reg.waiting); if (reg.installing) return manual && say("Downloading the update…"); if (manual) say("You're up to date (version " + F.APP_VERSION + ")"); }
       catch (e) { if (manual) say("Couldn't check. Are you online?"); }
     };
     // apps on the home screen stay open for days: look again whenever it comes back to the front, and every hour
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) window.CTUPDATE(false); }); setInterval(() => window.CTUPDATE(false), 36e5);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) window.CTUPDATE(false); }); setInterval(() => window.CTUPDATE(false), role === "tv" ? 3e5 : 36e5);
   }).catch(e => F.log("offline support unavailable", e.message));
 }
 // on phones, hide the bottom tabs while the keyboard is up and keep the field you're typing in visible

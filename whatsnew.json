@@ -1,9 +1,9 @@
 {
- "version": "1.7.1",
+ "version": "1.8.0",
  "notes": [
-  "Print: one PDF for everything before the day, Hopkins lettering, new chess pieces, clean numbers, folding tents, seasonal looks, preview that stays open",
-  "TV: nothing cut off on smaller TV browsers, 12 new moving backgrounds, 3 seasonal themes",
-  "Choose puzzles on your phone before the TV shows them",
-  "See the parents' page in the app, and one-time codes for arbiters"
+  "TVs update themselves now, and your phone shows which TV is connected, by name",
+  "On the TV: press OK for full screen, no more video pop-up, and it reconnects by itself",
+  "TV remote is shorter, with the things you use most at the top",
+  "Tap a page in the print preview to see it full screen. Score charts use names"
  ]
 }

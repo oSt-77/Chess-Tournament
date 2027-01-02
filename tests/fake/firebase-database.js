@@ -7,7 +7,7 @@ function put(p, v) { const db = read(); if (!allowed(p, v, db)) throw new Error(
 const fire = () => { if (off()) return; subs.forEach(s => { const v = JSON.stringify(s.p === ".info/connected" ? true : norm(get_(read(), s.p))); if (v !== s.last) { s.last = v; s.cb({ val: () => JSON.parse(v) }); } }); };
 ch.onmessage = fire; setInterval(() => { if (off()) subs.filter(s => s.p === ".info/connected" && s.last !== "false").forEach(s => { s.last = "false"; s.cb({ val: () => false }); }); else fire(); }, 150);
 export const getDatabase = () => ({}), ref = (d, p) => p;
-export async function set(p, v) { await until(() => !off()); put(p, v === undefined ? null : JSON.parse(JSON.stringify(v))); }
+export async function set(p, v) { await until(() => !off()); put(p, v === undefined ? null : JSON.parse(JSON.stringify(v), (k, x) => x && x[".sv"] === "timestamp" ? Date.now() : x)); }
 export const update = async (p, o) => { for (const k in o) await set(p + "/" + k, o[k]); }, remove = p => set(p, null);
 export async function get(p) { await until(() => !off()); return { val: () => norm(get_(read(), p)) }; }
 export function onValue(p, cb) { const s = { p, cb }; subs.push(s); setTimeout(fire, 0); return () => subs.splice(subs.indexOf(s), 1); }

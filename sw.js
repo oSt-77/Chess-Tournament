@@ -1,13 +1,17 @@
 // Offline support. Change VERSION on every update; the app then offers "Update ready" instead of switching mid-event.
-const VERSION = "ct-1.7.1";
+const VERSION = "ct-1.8.0";
 // the photo reader (vendor/ocr, 9 MB) and the PDF reader are saved the first time they are used
 const FILES = ["./", "index.html", "board.html", "results.html", "css/app.css", "firebase-config.js", "data/emcee.json", "data/puzzles.json", "data/pieces.json", "vendor/dejavu.json", "vendor/chess-glyphs.woff2",
-  ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet", "papers", "pair", "awake", "puzzles"].map(x => `js/${x}.js`),
-  "vendor/qrcode.js", "vendor/jspdf.js", "vendor/chess.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js", "vendor/awake.mp4", "tv/index.html", "tv/", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
+  ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet", "papers", "pair", "awake", "puzzles", "tvs"].map(x => `js/${x}.js`),
+  "vendor/qrcode.js", "vendor/jspdf.js", "vendor/chess.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js", "tv/index.html", "tv/", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
   "manifest.webmanifest", ...["icons/knight2-180.png", "icons/knight2-192.png", "icons/knight2-512.png", "icons/knight-line.svg", "css/tour.svg", "css/wave1.svg", "css/wave2.svg"]];
 
 // cache: "reload" skips the browser's own short-term cache, so an update never installs a stale copy of a file
-self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" }))))));
+self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => { tvSwitch(); })));
+// nobody can tap "Update now" on a TV: when a TV screen is the only thing open here, switch right away
+const tvOnly = async () => { const V = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter(c => c.visibilityState !== "hidden" && !/board\.html/.test(c.url)); return V.length > 0 && V.every(c => /[?&]r=tv\b/.test(c.url) || /\/tv\/?(index\.html)?([?#]|$)/.test(c.url)); };
+// (asking during the install is ignored by Chrome, so ask just after it)
+const tvSwitch = () => { for (const ms of [800, 2500, 6000, 12000, 20000]) setTimeout(() => tvOnly().then(y => { if (y) self.skipWaiting(); }).catch(() => {}), ms); };
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("message", e => { if (e.data === "skip") self.skipWaiting(); });
 self.addEventListener("fetch", e => {
