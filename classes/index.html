@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Student details stay on this device: the browser itself blocks this page from sending data to any other site. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Chess Cove Classes</title>
+<meta name="theme-color" content="#1f4d3a">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/knight2-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="../css/app.css"><link rel="stylesheet" href="classes.css">
+</head><body>
+<header style="padding-top:calc(16px + env(safe-area-inset-top))"><div class="wrap"><img class="bg" src="../icons/knight-line.svg" alt="">
+<div class="hrow"><button id="homeb" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="ttl">Classes</h1></div>
+<span class="tag" id="status">On this device only</span></div></header>
+<nav class="tabs five" id="nav"><button data-v="today"><b>☑</b>Today</button><button data-v="games"><b>🏆</b>Games</button><button data-v="lesson"><b>♞</b>Lesson</button><button data-v="puzzles"><b>🧩</b>Puzzles</button><button data-v="kids"><b>👥</b>Students</button></nav>
+<main class="wrap" id="app"><div class="card"><p class="mute">Loading…</p></div></main>
+<div id="show" hidden></div>
+<div id="toast" role="status"><span id="tmsg"></span><button id="tundo" hidden>Undo</button></div>
+<div id="modal"><div class="card"><p id="mtext"></p><div class="row" id="mbtns"></div></div></div>
+<script type="module" src="js/app.js"></script>
+</body></html>
