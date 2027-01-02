@@ -15,5 +15,3 @@ export class Engine {
 }
 let one = null;
 export const engine = () => one || (one = new Engine((() => { const w = new Worker(new URL("../../vendor/stockfish/stockfish-19-lite-single.js", import.meta.url)); return { send: t => w.postMessage(t), onLine: f => { w.onmessage = e => String(e.data).split("\n").forEach(l => f(l.trim())); } }; })()));
-// chance of winning, 0 to 100, from a score in hundredths of a pawn (the curve Lichess publishes)
-export const win = cp => 50 + 50 * (2 / (1 + Math.exp(-.00368208 * cp)) - 1);

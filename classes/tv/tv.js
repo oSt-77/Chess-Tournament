@@ -1,7 +1,7 @@
 // The lesson screen for a TV. It shows a code, waits for the phone, then shows whatever board or list the phone sends.
 import { openSync, randomKey } from "../../js/sync.js"; import { keepAwake } from "../../js/awake.js"; import { newCode } from "../../js/pair.js"; import { idOf, keyOf } from "../js/tvcode.js"; import { parse, svg } from "../js/board.js";
 const $ = i => document.getElementById(i), el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.id = c; return e; }; let n = -1;
-keepAwake("../../vendor/awake.mp4"); $("full").onclick = () => { const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) Promise.resolve(f.call(e)).catch(() => {}); }; $("full").focus();
+keepAwake(); $("full").onclick = () => { const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen; if (f) Promise.resolve(f.call(e)).catch(() => {}); }; $("full").focus();
 function show(d) {
   const s = $("show"); $("pair").hidden = true; s.hidden = false; s.textContent = "";
   if (d.k === "list") { const b = el("div", null, "ls"); b.append(el("h2", d.title)); d.items.forEach((t, i) => { const r = el("div"); r.append(el("b", i + 1), el("span", t)); b.append(r); }); s.append(b); return; }

@@ -1,0 +1,10 @@
+// node play/tests/review.mjs <engine.js outside the repo>
+import { spawn } from "node:child_process"; import fs from "node:fs"; import assert from "node:assert"; import { Engine } from "../js/engine.js"; import { judge } from "../js/review.js"; import { Chess } from "../../vendor/chess.js";
+const p = spawn("node", [process.argv[2]]); let b = "", f = () => {}; p.stdout.on("data", d => { b += d; const L = b.split("\n"); b = L.pop(); L.forEach(l => f(l.trim())); }); const E = new Engine({ send: t => p.stdin.write(t + "\n"), onLine: x => { f = x; } });
+const d = new URL("../data/", import.meta.url), book = new Set(JSON.parse(fs.readFileSync(new URL("book.json", d))).book.split(" ")), G = JSON.parse(fs.readFileSync(new URL("games.json", d))).games;
+const run = async (moves, show) => { const c = new Chess(); moves.forEach(u => c.move(u)); const r = await judge(c.history({ verbose: true }), (a, o) => E.look(a, o), book); if (show) { r.R.slice(1).forEach((x, i) => console.log(`${(i >> 1) + 1}${i % 2 ? "..." : "."} ${x.san.padEnd(7)} ${x.k.padEnd(11)} ${x.drop.toFixed(0).padStart(3)}  ${x.say}${x.pz ? "  [puzzle " + x.pz.s.join(" ") + "]" : ""}`)); for (const s of ["w", "b"]) console.log(s, "accuracy", r.sum[s].acc.toFixed(1), "rating", r.sum[s].elo, JSON.stringify(r.sum[s].k)); } return r; };
+let r = await run(["e4", "e5", "Bc4", "Nc6", "Qh5", "Nf6", "Qxf7"], 1); assert.equal(r.R[6].k, "blunder"); assert.equal(r.R[1].k, "book"); assert(/mate in 1/.test(r.R[6].say));
+r = await run(G[0].s, 1); assert(r.sum.w.acc > r.sum.b.acc); assert.equal(r.R[31].k, "brilliant"); 
+r = await run(G[4].s); console.log("Reti", r.R.slice(1).filter(x => ["brilliant", "great"].includes(x.k)).map(x => x.san + " " + x.k).join(", ")); assert.equal(r.R[17].k, "brilliant");
+r = await run(["e4", "e5", "Nf3", "Nc6", "Bc4", "Nf6", "Ng5", "h6", "Nh3", "a6", "O-O", "d6"], 1); assert(["miss", "mistake", "blunder"].includes(r.R[9].k)); assert(r.R[9].pz);
+console.log("review tests pass"); p.kill(); process.exit(0);
