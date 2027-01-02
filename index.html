@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f4d3a">
 <meta name="description" content="Run a Swiss chess tournament from your phone: check-in, pairings, results from arbiters, a live TV screen and a parents' page.">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/cove-192.png">
-<link rel="apple-touch-icon" href="icons/cove-180.png">
+<link rel="icon" href="icons/knight1-192.png">
+<link rel="apple-touch-icon" href="icons/knight1-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess Cove">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap">
@@ -15,7 +15,7 @@
 <script>/* the saved look, before anything is drawn */try{const L=JSON.parse(localStorage.getItem("ct_look"))||{},r=document.documentElement;if(L.mode&&L.mode!="auto")r.setAttribute("data-theme",L.mode);if(L.nav)r.dataset.nav=L.nav;if(L.size)r.dataset.size=L.size;if(L.bg)r.dataset.bg=L.bg}catch(e){}</script>
 </head><body>
 <header style="padding-top:calc(16px + env(safe-area-inset-top))"><div class="wrap"><img class="bg" src="icons/knight-line.svg" alt="">
-<h1 id="ttl">Chess Cove</h1>
+<div class="hrow"><button id="homeb" hidden aria-label="Home screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7M6 9.5V20h4.5v-5h3v5H18V9.5"/></svg></button><h1 id="ttl">Chess Cove</h1></div>
 <span class="tag" id="status">Loading…</span><span class="pill" id="sync"><i></i>…</span>
 </div></header>
 <nav class="tabs" id="nav">

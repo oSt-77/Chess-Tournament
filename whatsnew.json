@@ -1,8 +1,10 @@
 {
- "version": "1.3.0",
+ "version": "1.4.0",
  "notes": [
-  "Emcee script: 4 clear parts instead of a long row of tabs",
-  "Print the script, save it as a PDF or email it to yourself",
-  "Parents' page: the list is now called Standings"
+  "Connect a TV with a code, no laptop",
+  "Print and PDF: signs, QR codes, sheets and a no-internet pack",
+  "The app now opens and runs with no internet",
+  "Arbiters: paste a link, find it again on the home screen",
+  "New knight icon"
  ]
 }

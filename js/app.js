@@ -9,6 +9,17 @@ const P = new URLSearchParams(location.search), tid = P.get("t"), key = P.get("k
 const base = location.origin + location.pathname;
 const my = () => { try { return JSON.parse(localStorage.getItem("ct_my")) || []; } catch (e) { return []; } };
 const saveMy = L => { try { localStorage.setItem("ct_my", JSON.stringify(L)); } catch (e) {} };
+// links someone sent you (arbiter), remembered so you can get back in from the home screen
+const links = () => { try { return JSON.parse(localStorage.getItem("ct_links")) || []; } catch (e) { return []; } };
+const saveLink = l => { const L = links().filter(x => !(x.tid === l.tid && (x.d || "") === (l.d || ""))); L.unshift({ ...l, at: Date.now() }); try { localStorage.setItem("ct_links", JSON.stringify(L.slice(0, 20))); } catch (e) {} };
+// any Chess Cove link, pasted with or without a message around it
+export function readLink(txt) {
+  const m = /https?:\/\/[^\s<>"']+/.exec(txt) || /\?[^\s<>"']*\bt=[^\s<>"']+/.exec(txt); if (!m) return null;
+  let u; try { u = new URL(m[0].replace(/[).,;!]+$/, ""), base); } catch (e) { return null; }
+  const q = u.searchParams, t = q.get("t"); if (q.get("pair")) return base + "?pair=" + encodeURIComponent(q.get("pair")); if (!t) return null;
+  if (!q.get("k") || q.get("r") === "view") return new URL("results.html?t=" + encodeURIComponent(t), base).href;
+  const o = { t, k: q.get("k") }; if (q.get("r")) o.r = q.get("r"); if (q.get("d")) o.d = q.get("d"); return base + "?" + new URLSearchParams(o);
+}
 let getCurrent = () => ({ doc: null, role, sync: null });
 
 Look.apply(); initToast();
@@ -25,10 +36,13 @@ const viewer = () => new URL("results.html?t=" + encodeURIComponent(tid), base).
 async function main() {
   if (role === "home") return home();
   if (role === "view") return location.replace(viewer());
-  const sync = await openSync(tid, key);
-  try { await sync.join(); } catch (e) { F.log("join refused", e.message); return dead(); }
-  if (role === "tv") { const { startTv } = await import("./tv.js"); return startTv({ sync, viewerUrl: viewer() }); }
-  if (role === "arb") { const { startArbiter } = await import("./views.js"); getCurrent = () => ({ doc: null, role: "arbiter", sync }); return startArbiter({ sync, div: div == null || div === "" ? null : +div }); }
+  const hb = $("#homeb"); if (role === "arb" || role === "director") { hb.hidden = false; hb.onclick = () => { location.href = base; }; }
+  const sync = await openSync(tid, key), refused = e => { F.log("link refused", e.message); dead(); };
+  // with a copy on this phone, start right away and connect in the background (works with no internet)
+  const go = sync.join(), mine = role === "director" && localStorage.getItem("ct_doc_" + tid);
+  if (mine) { go.catch(() => {}); sync.onDead(refused); } else { try { await go; } catch (e) { return refused(e); } sync.onDead(refused); }
+  if (role === "tv") { const { startTv } = await import("./tv.js"); return startTv({ sync, tid, viewerUrl: viewer() }); }
+  if (role === "arb") { const { startArbiter } = await import("./views.js"); getCurrent = () => ({ doc: null, role: "arbiter", sync }); return startArbiter({ sync, tid, div: div == null || div === "" ? null : +div, onName: name => saveLink({ tid, k: key, d: div, name }) }); }
   // director (control link)
   let L = my(), m = L.find(x => x.tid === tid);
   if (!m) { if (!key) return dead(); m = { tid, name: "Tournament", keys: { owner: key }, at: Date.now() }; L.unshift(m); saveMy(L); }
@@ -53,27 +67,44 @@ let instEv = null; const hasPrompt = () => !!instEv;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); instEv = e; if ($("#inst")) home(); });
 addEventListener("appinstalled", () => { instEv = null; const c = $("#inst"); if (c) c.innerHTML = `<h2>Installed</h2><p class="mute">Open Chess Cove from your home screen from now on.</p>`; });
 function lookPage() { $("#app").innerHTML = `<button id="bk" style="margin-top:12px">‹ Back</button>` + Look.view(); $("#bk").onclick = home; Look.bind(lookPage); }
+// opened by scanning the code on a TV: pick which tournament it should show
+function pairPage(code, L) {
+  $("#ttl").textContent = "Connect a TV"; $("#status").textContent = "Code " + code;
+  $("#app").innerHTML = `<div class="card home"><h2>Show which tournament?</h2>${L.length ? `<div class="tlist">${L.map(x => `<button data-tvgo="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">This browser has no tournaments of yours. Open the Chess Cove app, go to <b>TV > Connect a TV</b> and type the code <b>${esc(code)}</b>.</p>`}</div><button id="bk">‹ Home</button>`;
+  $("#bk").onclick = () => { location.href = base; };
+  document.querySelectorAll("[data-tvgo]").forEach(b => b.onclick = async () => {
+    const m = L.find(x => x.tid === b.dataset.tvgo); document.querySelectorAll("[data-tvgo]").forEach(x => { x.disabled = true; }); toast("Connecting…");
+    try { const { sendToTv } = await import("./pair.js"); if (!m.keys.tv) throw new Error("Open this tournament once first, then try again."); await sendToTv(code, m.tid, m.keys.tv); sessionStorage.setItem("ct_view_" + m.tid, "tv"); toast("TV connected"); setTimeout(() => { location.href = base + "?" + new URLSearchParams({ t: m.tid, k: m.keys.owner }); }, 700); }
+    catch (e) { toast(e.message); document.querySelectorAll("[data-tvgo]").forEach(x => { x.disabled = false; }); }
+  });
+}
 function home() {
   $("#nav").style.display = "none"; document.body.classList.add("nonav");
   $("#ttl").textContent = "Chess Cove"; $("#sync").hidden = true; $("#status").textContent = cloudReady() ? "Cloud connected" : "This device only (cloud not set up yet)";
-  const L = my();
-  $("#app").innerHTML = `<div class="card home"><h2>Your tournaments</h2>${L.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
+  const L = my(), K = links(), pair = P.get("pair");
+  if (pair) return pairPage(pair, L);
+  $("#app").innerHTML = `<div class="card home"><h2>Your tournaments</h2>${L.length || K.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}${K.map((x, i) => `<button data-link="${i}"><span><b>${esc(x.name || "Tournament")}</b> <em class="role">Arbiter${x.d ? ", division " + (+x.d + 1) : ""}</em><br><span class="mute">Opened ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
     <button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button></div>
-  <div class="card"><h2>Got a link from the director?</h2><p class="mute">Just open it. Arbiter, TV and parents' links go straight to the right page.</p></div>
+  <div class="card"><h2>Got a link?</h2><p class="mute">Tap it, or paste it here. Arbiter links stay in your list above.</p><div class="linkbox"><input id="lkin" placeholder="Paste the link" autocomplete="off" autocapitalize="off" aria-label="Tournament link"><button class="main" id="lkgo">Open</button></div></div>
   <div class="card"><h2>App look</h2><p class="mute">Colors, light or dark, layout, text size and backgrounds.</p><button id="look">🎨 Change the look</button></div>
   ${installed() ? "" : `<div class="card" id="inst"><h2>Install the app</h2><p class="mute">${hasPrompt() ? "Puts Chess Cove on your home screen. It opens full screen and works like any other app." : /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "Open this page in Safari, tap Share, then Add to Home Screen." : "Open your browser's menu, then tap Install app or Add to Home screen."}</p>${hasPrompt() ? `<button class="main" id="doinst">Install</button>` : ""}</div>`}
-  <div class="card"><details><summary>Remove a tournament from this phone</summary>${L.map(x => `<div class="spot"><span>${esc(x.name)}</span><button data-del="${esc(x.tid)}">Remove</button></div>`).join("") || `<p class="mute">Nothing to remove.</p>`}<p class="mute">Removes it from this list only. Keep a copy of the control link if you might need it again.</p></details></div>
+  <div class="card"><details><summary>Remove a tournament from this phone</summary>${L.map(x => `<div class="spot"><span>${esc(x.name)}</span><button data-del="${esc(x.tid)}">Remove</button></div>`).join("") + K.map((x, i) => `<div class="spot"><span>${esc(x.name || "Tournament")} (arbiter)</span><button data-dell="${i}">Remove</button></div>`).join("") || `<p class="mute">Nothing to remove.</p>`}<p class="mute">Removes it from this list only. Keep a copy of the control link if you might need it again.</p></details></div>
   <p class="mute foot">Version ${F.APP_VERSION} · <button id="chk" class="lk">Check for updates</button></p>`;
   if ($("#doinst")) $("#doinst").onclick = async () => { const e = instEv; if (!e) return; instEv = null; e.prompt(); const r = await e.userChoice; F.log("install", r.outcome); if (r.outcome !== "accepted") home(); };
   $("#look").onclick = lookPage; $("#chk").onclick = () => window.CTUPDATE(true);
   document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { const m = my().find(x => x.tid === b.dataset.open); location.href = base + "?" + new URLSearchParams({ t: m.tid, k: m.keys.owner }); });
+  document.querySelectorAll("[data-link]").forEach(b => b.onclick = () => { const x = K[+b.dataset.link], o = { t: x.tid, k: x.k, r: "arb" }; if (x.d) o.d = x.d; location.href = base + "?" + new URLSearchParams(o); });
+  document.querySelectorAll("[data-dell]").forEach(b => b.onclick = async () => { if (await ask("Remove this arbiter link from your list?", ["Remove", "Cancel"]) !== 0) return; K.splice(+b.dataset.dell, 1); localStorage.setItem("ct_links", JSON.stringify(K)); home(); });
+  // one tap when the phone lets us read the clipboard; otherwise paste it in by hand
+  $("#lkgo").onclick = async () => { const i = $("#lkin"); let v = i.value.trim(); if (!v) { try { v = (await navigator.clipboard.readText()).trim(); i.value = v; } catch (e) {} } const u = v && readLink(v); if (u) location.href = u; else { toast(v ? "That doesn't look like a Chess Cove link" : "Paste the link first"); i.focus(); } };
+  $("#lkin").onkeydown = e => { if (e.key === "Enter") $("#lkgo").click(); };
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (await ask("Remove this tournament from this phone's list?", ["Remove", "Cancel"]) !== 0) return; saveMy(my().filter(x => x.tid !== b.dataset.del)); home(); });
   $("#new").onclick = async () => {
     const id = randomKey(10), keys = { owner: randomKey(20), arb: randomKey(20), tv: randomKey(20) };
     try {
       const sync = await openSync(id, keys.owner); await sync.create(keys);
       const L2 = my(); L2.unshift({ tid: id, name: "New tournament", keys, at: Date.now() }); saveMy(L2);
-      const d = newDoc(id); localStorage.setItem("ct_doc_" + id, JSON.stringify(d));
+      const d = newDoc(id); d.setup.org = localStorage.getItem("ct_org") || ""; localStorage.setItem("ct_doc_" + id, JSON.stringify(d));
       F.log("created tournament", id);
       location.href = base + "?" + new URLSearchParams({ t: id, k: keys.owner });
     } catch (e) { F.recordError("creating tournament", e); toast("Couldn't create it: " + e.message); }

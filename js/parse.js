@@ -71,8 +71,9 @@ export function parseList(text, knownSchools = []) {
 }
 const PDFJS = new URL("../vendor/", import.meta.url).href;
 const loadScript = src => new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => bad(new Error("Couldn't load the PDF reader. Check the internet connection.")); document.head.appendChild(sc); });
+export async function loadPdfjs() { if (!window.pdfjsLib) { await loadScript(PDFJS + "pdf.min.js"); window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js"; } return window.pdfjsLib; }
 export async function pdfText(file) {
-  if (!window.pdfjsLib) { await loadScript(PDFJS + "pdf.min.js"); window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js"; }
+  await loadPdfjs();
   const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const out = [];
   for (let n = 1; n <= doc.numPages; n++) {

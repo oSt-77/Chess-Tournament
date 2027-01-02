@@ -8,7 +8,7 @@
  {
   "t": "Welcome and hype",
   "w": "TV on \"Check your group\" before you start. Read the first line word for word, then look up and smile.",
-  "x": "Good morning, chess players! Welcome to the {name}, hosted by {organizer}!\n{staff_line}\n\nFirst things first: find your name on the TV\nNot up there, or in the wrong group for your age? Walk to the check-in table right now. Everyone else, stay with me.\nParents, the same list is on your phone: scan the QR code, Groups tab.\n\n{players} players, {sections} {sw}s, {rounds} rounds\nOur {sw}s today: {groups}.\n\nRaise your hand if this is your very first tournament\n(Pause.) Everybody, give them a big round of applause! Every grandmaster had a first tournament, and it looked exactly like this.\n\nRaise your hand if you've played with us before\nWelcome back, experienced players!",
+  "x": "Good morning, chess players! Welcome to the {name}, hosted by {organizer}!\n{staff_line}\n\nWho's a little nervous today?\n(Raise your own hand.) Me too. That just means we care.\nOr: For the next few hours, this room belongs to the players. Thank you for being here.\n\nFirst things first: find your name on the TV\nNot up there, or in the wrong group for your age? Walk to the check-in table right now. Everyone else, stay with me.\nParents, the same list is on your phone: scan the QR code, Groups tab.\n\n{players} players, {sections} {sw}s, {rounds} rounds\nOur {sw}s today: {groups}.\n\nRaise your hand if this is your very first tournament\n(Pause.) Everybody, give them a big round of applause! Every grandmaster had a first tournament, and it looked exactly like this.\n\nRaise your hand if you've played with us before\nWelcome back, experienced players!",
   "id": 1
  },
  {
@@ -38,13 +38,13 @@
  {
   "t": "Send-off, round 1",
   "w": "First ask the check-in table \"all fixed?\", then tap Close check-in to pair round 1. After \"begin\": TV tab > Round timer > Start.",
-  "x": "Find your name on the TV. Your board number is on the table.\nWhite sits on the side with the white pieces. White square in your bottom right corner.\n\nBefore we start: have fun, learn something, play your best\nLock in and focus. Take your time and check every move before you touch a piece. Win or learn, you'll leave a better player today.\n\nLook your opponent in the eye, shake hands, say good luck\nReady? 3, 2, 1, shake hands. You may begin!",
+  "x": "Find your name on the TV. Your board number is on the table.\nWhite sits on the side with the white pieces. White square in your bottom right corner.\n\nBefore we start: have fun, learn something, play your best\nLock in and focus. Take your time and check every move before you touch a piece. Win or learn, you'll leave a better player today.\n\nLook your opponent in the eye, shake hands, say good luck\nThe first handshake says \"I'll play fair.\" The last one says \"good game.\"\nReady? 3, 2, 1, shake hands. You may begin!",
   "id": 5
  },
  {
   "t": "Between rounds",
   "w": "Wait a moment for quiet, then one line. Under 30 seconds. Start the {round_minutes}:00 timer after \"begin\".",
-  "x": "Round 2\nPairings are up! Some of you won, some of you learned. Both are good. Find your board.\n\nRound 3\nHalfway point! This is where the standings take shape. Breathe, take your time, check every move.\n\nRound 4\nTwo rounds left. Every half point matters now. Play the board, not the score.\n\nIf your group finishes early, your next round may start while others play\nCheck the TV for YOUR group. Everyone else: quiet feet, games are still going.\n\nBye this round: ________ (free win, {bye} point)\nTwo byes in different groups? They can play a fun game at a spare board; it's not scored. Otherwise wait in {waiting_area}.\n\nStart lines to rotate\nShake hands, good luck, you may begin!\nQuiet hands, busy brains. Begin!\nProtect your king, love your pawns. Begin!\nThe best move is the one you double-checked. Begin!",
+  "x": "Round __ is done!\nWho had a close one? Who wants revenge?\nOr: Well played, everyone. Take a breath. The next round is a fresh board.\n\nIf you lost, come find me\nI've lost plenty of games, and I'm still here. Your next opponent has about the same score as you.\n\nRound 2\nPairings are up! Some of you won, some of you learned. Both are good. Find your board.\n\nRound 3\nHalfway point! This is where the standings take shape. Breathe, take your time, check every move.\n\nRound 4\nTwo rounds left. Every half point matters now. Play the board, not the score.\n\nIf your group finishes early, your next round may start while others play\nCheck the TV for YOUR group. Everyone else: quiet feet, games are still going.\n\nBye this round: ________ (free win, {bye} point)\nTwo byes in different groups? They can play a fun game at a spare board; it's not scored. Otherwise wait in {waiting_area}.\n\nStart lines to rotate\nShake hands, good luck, you may begin!\nQuiet hands, busy brains. Begin!\nProtect your king, love your pawns. Begin!\nThe best move is the one you double-checked. Begin!",
   "id": 6
  },
  {
@@ -62,7 +62,7 @@
  {
   "t": "Final round",
   "w": "Before the last round",
-  "x": "Final round! Trophies can come down to this one game\nWhatever happens, be proud of what you did today.\n\nResults are a surprise until the awards\nThe TV won't show who won this round. Hear it all at the ceremony!\n\nShake hands, good luck, begin!",
+  "x": "Final round! Trophies can come down to this one game\nWhatever happens, be proud of what you did today.\nOr: One more game. Nothing left to prove. Just play your best chess.\n\nResults are a surprise until the awards\nThe TV won't show who won this round. Hear it all at the ceremony!\n\nShake hands, good luck, begin!",
   "id": 9
  },
  {
@@ -74,7 +74,7 @@
  {
   "t": "Awards: build up",
   "w": "Everyone sits up front. Wait for quiet.",
-  "x": "Parents, phones out: you'll want pictures\n\nCelebrate the day\n{rounds} rounds, {players} players. Every one of you sat down, shook hands and played your best. That takes courage. Give yourselves a big round of applause!\n\nStats moment: pick 3 from the Awards page\nPerfect scores, comeback kids, schools represented.\n\nThank the families\n{thanks}\n\nSportsmanship moment (optional)\nName one kind thing you saw today, without naming who lost.\n\nStandings stay on the TV after the trophies\nParents, take your pictures then. They're on your phone too through the QR code.",
+  "x": "Parents, phones out: you'll want pictures\n\nCelebrate the day\n{rounds} rounds, {players} players. Every one of you sat down, shook hands and played your best. That takes courage. Give yourselves a big round of applause!\nOr: Today you thought hard, lost some, won some, and shook hands every time. That's what this game is about.\n\nStats moment: pick 3 from the Awards page\nPerfect scores, comeback kids, schools represented.\n\nThank the families\n{thanks}\n\nSportsmanship moment (optional)\nName one kind thing you saw today, without naming who lost.\n\nStandings stay on the TV after the trophies\nParents, take your pictures then. They're on your phone too through the QR code.",
   "id": 11
  },
  {

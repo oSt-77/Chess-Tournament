@@ -7,7 +7,7 @@ export const PRESETS = { one: ["grade", [["Open", 0, 12]]], two: ["grade", [["El
 export function newDoc(id) {
   return {
     id, v: 1, rev: 0,
-    setup: { name: "Winter Open", date: "", venue: "", org: "", start: "", rounds: 5, by: "grade", divs: clone(PRESETS.three[1]), players: [], scoring: { win: 1, draw: .5, loss: 0, bye: 1, hbye: .5 },
+    setup: { name: "Winter Open", date: "", venue: "", org: "", host: "", start: "", rounds: 5, by: "grade", divs: clone(PRESETS.three[1]), players: [], scoring: { win: 1, draw: .5, loss: 0, bye: 1, hbye: .5 },
       rules: clone(E.DEFAULT_RULES), tiebreaks: clone(E.DEFAULT_TB), sortBy: "last", schools: [], trophies: 5, hideLast: true, roundMin: 25, thanks: "", nextText: "", nextUrl: "", medals: { on: false, gold: 2, silver: 1 }, emcee: {}, cards: {} },
     T: null, reveal: false
   };
@@ -21,6 +21,8 @@ export function fixDoc(doc) {
   if (T) { T.avoid = T.avoid || []; T.playoffs = T.playoffs || []; if (T.tiebreaks) tb(T.tiebreaks); T.divs.forEach(d => { d.players = d.players || {}; d.rounds = d.rounds || []; d.rounds.forEach(R => { R.boards = R.boards || []; R.hbyes = R.hbyes || []; R.boards.forEach(x => x.r = x.r || ""); }); }); }
   return doc;
 }
+// "host" is who families signed up with (a community education program, a school); "org" is the club that runs the day
+export const hostLine = S => S.host && S.host !== S.org ? `Hosted by ${S.host}` + (S.org ? ` · Run by ${S.org}` : "") : S.org || "";
 export const DEFAULT_TV = { view: "welcome", auto: false, theme: "winter", mode: "dark", fx: "snow", deco: "rows", msg: "", ping: 0 };
 
 // ---------- divisions ----------

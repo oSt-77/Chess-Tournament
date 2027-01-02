@@ -36,8 +36,8 @@ body[data-th=classic][data-md=light]{--deco:#2f5c3c;--fx:#3d6b4b}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;color:var(--ink);font:400 1rem/1.25 Lexend,system-ui,sans-serif;background:radial-gradient(120% 90% at 50% 0%,var(--bg2),var(--bg1) 70%) fixed;min-height:100vh}
 body[data-th=midnight]{background:repeating-conic-gradient(rgba(127,127,127,.05) 0 25%,transparent 0 50%) 0 0/8vh 8vh,radial-gradient(120% 90% at 50% 0%,var(--bg2),var(--bg1) 70%) fixed}
-#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
-#deco{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+#fx{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#deco{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:1;overflow:hidden}
 /* corner decorations sit above the gold message bar, and puzzle screens leave room for them */
 .tv.hasmsg:not(.dk-rows):not(.dk-pawns) #deco{bottom:var(--msgh,0px)}
 .tv:not(.dkoff).dk-pieces .pz,.tv:not(.dkoff).dk-army .pz,.tv:not(.dkoff).dk-royals .pz,.tv:not(.dkoff).dk-rooks .pz,.tv:not(.dkoff).dk-knights .pz{padding:0 11vw}
@@ -85,7 +85,7 @@ a.chip{display:inline-block;padding:.35em .8em;margin:.15em;border-radius:1em;bo
 .stage .banner h2{font-size:10vh;margin:0;color:inherit;text-shadow:none;white-space:nowrap}
 @keyframes slide{from{transform:scaleX(0);opacity:0}to{transform:none;opacity:1}}
 .stage .sp3{font-size:3.4vh;opacity:.9}.stage .idle h2{font-size:8vh;color:#f2c14e}.stage .idle p{font-size:3.4vh}
-#arena{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,#141c2e,#05070c);color:#f2c14e;text-align:center}
+#arena{position:fixed;top:0;right:0;bottom:0;left:0;z-index:50;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,#141c2e,#05070c);color:#f2c14e;text-align:center}
 #arena small{display:block;font-size:5vh;letter-spacing:.08em;text-transform:uppercase;color:#fff}#arena b{display:block;font-size:40vh;line-height:1;animation:pulse .85s ease-out}
 #arena.go{animation:flash .35s ease-out forwards}@keyframes pulse{from{transform:scale(1.6);opacity:0}to{transform:scale(1);opacity:1}}@keyframes flash{to{opacity:0;background:#fff}}
 @media (prefers-reduced-motion:reduce){.stage .beam,.stage .cup,.stage .spot,.stage .banner{animation:none}}
@@ -116,7 +116,7 @@ a.chip{display:inline-block;padding:.35em .8em;margin:.15em;border-radius:1em;bo
 .tv header>div:first-child{min-width:0}.tv #hd .org{font-size:.95em!important}.tv .pill{font-size:1.3em}
 
 /* awards: own full-screen theme, hides the TV theme's decorations */
-.tv.reveal-on .stage{position:fixed;inset:0;height:auto!important;min-height:0;border-radius:0;z-index:15}
+.tv.reveal-on .stage{position:fixed;top:0;right:0;bottom:0;left:0;height:auto!important;min-height:0;border-radius:0;z-index:15}
 .tv.reveal-on #confetti{z-index:30}.tv.reveal-on #ft{display:none}
 .stage .ck{position:absolute;width:26vh;height:26vh;z-index:1;pointer-events:none;background-image:repeating-conic-gradient(var(--ck1) 0 25%,var(--ck2) 0 50%);background-size:6.5vh 6.5vh;opacity:.9}
 .stage .ck.tl{top:0;left:0;clip-path:polygon(0 0,100% 0,0 100%)}.stage .ck.tr{top:0;right:0;clip-path:polygon(0 0,100% 0,100% 100%)}
@@ -232,10 +232,10 @@ body.hasmsg #toasts{bottom:15vh}
 @keyframes tin{from{opacity:0;transform:translateY(1.2em) scale(.9)}to{opacity:1;transform:none}}
 .pop{animation:pop 2.4s ease-out}
 @keyframes pop{0%{box-shadow:0 0 0 0 var(--gold);background:var(--gold);color:#1c1400}40%{box-shadow:0 0 0 .35em transparent}100%{}}
-#banner{position:fixed;inset:0;display:grid;place-items:center;z-index:19;pointer-events:none}
+#banner{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;z-index:19;pointer-events:none}
 #banner div{background:var(--acc);color:var(--on);font-weight:800;font-size:4.5vw;padding:.4em 1.1em;border-radius:.4em;box-shadow:0 10px 40px rgba(0,0,0,.35);animation:bin 3.6s ease-in-out forwards}
 @keyframes bin{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.05)}20%{transform:scale(1)}82%{opacity:1}100%{opacity:0}}
-#confetti{position:fixed;inset:0;pointer-events:none;z-index:18}
+#confetti{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:18}
 #msg{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--gold);color:#1c1400;font-weight:800;font-size:3.2vw;text-align:center;padding:.35em 1em;box-shadow:0 -6px 30px rgba(0,0,0,.3);animation:tin .5s ease-out}
 .dc{position:absolute;color:var(--deco);opacity:var(--dca,.3);line-height:1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;text-shadow:0 0 .2em var(--deco)}
 .orn{position:absolute;opacity:var(--orna,.35);color:var(--deco)}
@@ -261,7 +261,7 @@ body.hasmsg #toasts{bottom:15vh}
 #mbtn{position:fixed;left:8px;top:8px;z-index:40;background:var(--acc);color:var(--on);font:600 15px Lexend,sans-serif;padding:.55em 1em;border-radius:2em;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .mi{display:block;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--ln);border-left:5px solid var(--acc);border-radius:.8em;padding:.8em 1em;margin-bottom:.6em}.mi b{display:block;font-size:1.1em}.mi span{color:var(--mute);font-size:.9em}
 .stg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9em}.stg .sec b{display:block;font-size:1.35em;font-weight:800;line-height:1.25}.stg .sec span{display:block;color:var(--mute);margin-top:.3em}
-#party{position:fixed;inset:0;pointer-events:none;z-index:17}
+#party{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:17}
 .sct .rw{grid-template-columns:2.4em minmax(0,1fr) 6em 6em 6.5em 9em}.sct .rw em{white-space:nowrap}
 .cist{position:sticky;top:0;z-index:6;background:var(--bg2);padding:.5em 0 .3em;margin:0 -.2em;box-shadow:0 8px 14px -12px rgba(0,0,0,.4)}
 .cist .row{display:flex;gap:.4em;align-items:center}.cist .row input{flex:1;margin:0}
@@ -750,7 +750,7 @@ let lnkOpen=false;addEventListener("toggle",e=>{if(e.target&&e.target.id=="lnk")
 function remote(){remote0();try{const qk=q("#main .qk");if(qk)qk.insertAdjacentHTML("afterend",timerHTML()+divHTML()+roundsHTML()+linksHTML());if(S)q("#main").insertAdjacentHTML("beforeend",armHTML())}catch(e){}}
 function remote0(){setTimeout(demoBox,0);document.body.className="ph";const y=scrollY;
  const b=(k,v,l,extra="")=>`<button aria-pressed="${TS[k]===v}" data-ts="${k}" data-tv='${esc(JSON.stringify(v))}' ${extra}>${l}</button>`;
- q("#hd").innerHTML=`${tabs()}<h1>TV remote<small>only you see this</small></h1><p class="bye">Changes show on the TV within a second. The TV itself has no buttons on screen.</p>`;
+ q("#hd").innerHTML=`${tabs()}<h1>TV remote<small>only you see this</small></h1><p class="bye">Changes show on the TV within a second.</p>${parent.CTCONNECT?`<button class="qnext" id="ctcon" style="margin:.2em 0 .8em">📺 Connect a TV</button>`:""}`;{const c=q("#ctcon");if(c)c.onclick=()=>parent.CTCONNECT()}
  q("#main").innerHTML=quickHTML(b)+`${fold("scr","All screens","every TV screen, auto rotate, awards look",`<div class="grid2">${V.map((v,i)=>b("view",v[0],`${i+1} · ${v[1]}`)).join("")}</div>
   <div class="chips" style="margin-top:.6em">${b("auto",true,"Auto rotate on")}${b("auto",false,"Auto rotate off")}</div><p class="bye" style="margin:.4em 0 0">Auto rotate skips the Welcome screen once pairings are up.</p><h3 style="margin:.8em 0 .3em">Awards spotlight look</h3><p class="bye" style="margin:0 0 .3em">Its own full-screen theme, separate from the TV theme.</p><div class="chips"><button aria-pressed="${TS.stage!="dark"}" data-ts="stage" data-tv='"light"'>Cream (light)</button>${b("stage","dark","Navy (dark)")}</div>`)}${S&&S.cer?`<details class="panel" id="awd"${awOpen?" open":""}><summary><b>Awards spotlight</b> · tap a winner to show them on the TV</summary>${S.cer.divs.map(d=>`<h3 style="margin:.6em 0 .2em">${esc(d.name)}</h3>${d.winners.map(w=>`<button class="cerb${TS.reveal&&TS.reveal.n==w.name?" on":""}" data-rv='${esc(JSON.stringify({n:w.name,p:w.place,d:d.name,pts:w.pts,sch:w.school,bch:w.bch,tb:w.tie.length>0,fav:favOf(w)}))}'><b>${w.place==1?"Champion":w.place==2?"2nd":w.place==3?"3rd":w.place+"th"}</b> ${esc(w.name)}</button>`).join("")}`).join("")}<p class="bye">The full script is on the Awards tab.</p></details>`:""}<section class="panel"><h2>Awards ceremony</h2><a class="bigb" href="#cer" style="display:block;text-align:center;padding:.8em;border-radius:10px;background:#f2c14e;color:#1b2333;font-weight:700;text-decoration:none">🏆 Open Awards ceremony page</a><p class="bye" style="margin:.4em 0 0">${location.hash=="#demo"?"The TV preview stays on top so you can practice the ceremony.":"Tap names there as you read them; they appear on the TV with confetti."}</p></section><section class="panel"><h2>Results on the TV</h2><div class="chips">${b("lockRes",false,"🔓 Show results live")}${b("lockRes",true,"🔒 Lock: hide results")}</div><p class="bye" style="margin:.4em 0 0">Safety switch: lock to stop new results from showing on the TV (arbiter pages still save everything).</p>${S&&S.hide?`<h3 style="margin:.8em 0 .3em">Last round</h3><div class="chips"><button aria-pressed="${TS.showLast!==true}" data-ts="showLast" data-tv='false'>🔒 Hide last-round results (default)</button>${b("showLast",true,"Show who won on Pairings")}</div><p class="bye" style="margin:.4em 0 0">Standings, podium and stats stay frozen at the round before last either way, and no pop-ups. Confirm each result with the player on your phone or the tablet.</p>`:""}</section>
  ${fold("th","Theme",esc((TH.find(t=>t[0]==TS.theme)||["","?"])[1])+", "+(TS.mode=="light"?"light":"dark"),`<div class="grid2">${TH.map(t=>`<button class="sw" aria-pressed="${TS.theme==t[0]}" data-theme="${t[0]}"><i style="background:linear-gradient(135deg,${t[2]} 55%,${t[3]} 55%)"></i>${t[1]}</button>`).join("")}</div>
@@ -761,7 +761,7 @@ function remote0(){setTimeout(demoBox,0);document.body.className="ph";const y=sc
  <section class="panel"><h2>Message on the TV</h2><input id="msgi" maxlength="80" placeholder="Type a message (shows as a gold bar)" value="${esc(TS.msg)}">
   <div class="chips">${["Pizza is ready! Head to the pizza table","Next round starts in 5 minutes","Please find your board and sit down","Awards are about to begin!"].map(m=>`<button data-msg="${esc(m)}">${esc(m)}</button>`).join("")}</div>
   <div class="chips" style="margin-top:.5em"><button id="msgs">Show message</button><button id="msgc">Clear message</button></div></section>
- ${fold("pub","Parents' QR page shows","which sections families see",`<div class="grid2">${[["round","Rounds"],["stand","Standings and podium"],["schools","Schools"],["stats","Stats"]].map(x=>{const on=(TS.pub||["round","stand","schools"]).includes(x[0]);return`<button aria-pressed="${on}" data-pub="${x[0]}">${on?"✓ ":""}${x[1]}</button>`}).join("")}</div><p class="bye" style="margin:.4em 0 0">The parents' page updates by itself with the sections you leave on. Stats start off: they're more fun as a surprise at the awards.</p>`)}
+ ${fold("pub","Parents' QR page shows","which sections families see",`<div class="grid2">${[["round","Rounds"],["stand","Standings"],["schools","Schools"],["stats","Stats"]].map(x=>{const on=(TS.pub||["round","stand","schools"]).includes(x[0]);return`<button aria-pressed="${on}" data-pub="${x[0]}">${on?"✓ ":""}${x[1]}</button>`}).join("")}</div><p class="bye" style="margin:.4em 0 0">The parents' page updates by itself with the sections you leave on. Stats start off: they're more fun as a surprise at the awards.</p>`)}
  ${fold("cel","Celebrate","confetti",`<div class="chips"><button id="cel">Confetti once</button>${b("party",true,"Confetti nonstop: on")}${b("party",false,"Nonstop: off")}</div>`)}
  <p class="ok" id="rok"></p>`;scrollTo(0,y)}
 async function tsSave(patch){const old=Object.assign({},TS);Object.assign(TS,patch);if(mode=="remote")remote();if(mode=="cer")cer();

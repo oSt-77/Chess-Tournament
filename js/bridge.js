@@ -1,7 +1,7 @@
 // Turns the app's tournament into the data the TV board (board.html) and the results page (results.html) expect,
 // and gives the board page a small "database" that is really the app's own sync.
 import E from "./engine.js";
-import { groups, standings, lastLocked } from "./model.js";
+import { groups, standings, lastLocked, hostLine } from "./model.js";
 
 const num = x => { x = +x; return x % 1 ? String(Math.round(x * 100) / 100) : String(x); };
 const noSchool = s => !s || /^(n\/a|home ?school(ed)?)$/i.test(s.trim());
@@ -125,7 +125,7 @@ function ceremony(doc, T, nm) {
     };
   });
   const tp = talkingPoints(T, n, tro, nm);
-  return { divs, stats: tp.lines, thanks: S.thanks || S.org || "", tbs, venue: S.venue || "", games: tp.games, rounds: n };
+  return { divs, stats: tp.lines, thanks: S.thanks || S.host || S.org || "", tbs, venue: S.venue || "", games: tp.games, rounds: n };
 }
 
 const allIn = T => !!T.round && T.divs.every(d => { const R = d.rounds[T.round - 1]; return !R || R.boards.every(x => x.r); });
@@ -159,7 +159,7 @@ export function boardState(doc, { publicUrl = "", links = null } = {}) {
     pairTitle: n ? `Round ${n} pairings` : "Pairings coming soon",
     standTitle: final ? "Final standings" : cut ? `Standings after round ${cut}` : "Standings",
     final, hide, trophies: S.trophies, win: SC.win, draw: SC.draw, maxPts: SC.win * T.rounds, tbLabel: "Buchholz", tbs: E.tbList(T), sections, gap: 1,
-    surprise: !!S.hideLast, revealed: !!doc.reveal, team: 4, publicUrl, org: S.org || "", venue: S.venue || "", date: S.date || "", start: S.start || "", rm: +S.roundMin || 25,
+    surprise: !!S.hideLast, revealed: !!doc.reveal, team: 4, publicUrl, org: hostLine(S), venue: S.venue || "", date: S.date || "", start: S.start || "", rm: +S.roundMin || 25,
     schools: Object.fromEntries(T.divs.flatMap(d => Object.values(d.players).map(p => [F(p.id), p.school || "N/A"]))),
     stats: talkingPoints(T, cut, S.trophies, N.full).lines
   };
@@ -177,7 +177,7 @@ export function publicData(doc, tabs) {
   const done = n > 0 && inn === total && !locked, SC = E.sc(T0); let base = 1;
   const sch = schoolStats(T, n, S.trophies);
   return {
-    v: 2, name: S.name, date: S.date || "", venue: S.venue || "", org: S.org || "", start: S.start || "", round: n, rounds: T0.rounds, through: done ? n : Math.max(0, n - 1), live: n && !done && !locked ? [inn, total] : null, trophies: S.trophies,
+    v: 2, name: S.name, date: S.date || "", venue: S.venue || "", org: hostLine(S), start: S.start || "", round: n, rounds: T0.rounds, through: done ? n : Math.max(0, n - 1), live: n && !done && !locked ? [inn, total] : null, trophies: S.trophies,
     scoring: { win: SC.win, draw: SC.draw, loss: SC.loss, bye: SC.bye, req_bye: SC.hbye, ...(S.leaveBye !== "" && S.leaveBye != null ? { leave_bye: +S.leaveBye } : {}) },
     sections: T.divs.map((d, i) => {
       const R0 = T0.divs[i].rounds[n - 1] || { boards: [] }, nb = R0.boards.length || Math.floor(Object.keys(d.players).length / 2), b0 = R0.boards.length ? R0.boards[0].b : base; base = b0 + nb + 1;

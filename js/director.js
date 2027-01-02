@@ -1,11 +1,13 @@
 // Director (your control app): setup, check-in, rounds, standings, TV remote, share links, fixes, fail switch.
 import E from "./engine.js";
 import { $, $$, esc, half, gr, clone, toast, ask, copyText, qrSvg, resText } from "./ui.js";
-import { PRESETS, DEFAULT_TV, divOf, groups, planEven, applyEven, fixDoc, fakePlayers, PRACTICE_SCHOOLS, pointsBefore, standings, mergeResults, lastLocked } from "./model.js";
+import { PRESETS, DEFAULT_TV, divOf, groups, hostLine, planEven, applyEven, fixDoc, fakePlayers, PRACTICE_SCHOOLS, pointsBefore, standings, mergeResults, lastLocked } from "./model.js";
 import { parseList, fileText } from "./parse.js";
 import { boardState, publicData, boardDb, isFinal, names } from "./bridge.js";
 import { resultsOf } from "./tv.js";
 import { openSheet, closeSheet } from "./sheet.js";
+import * as PP from "./papers.js";
+import { keepAwake } from "./awake.js";
 import * as EM from "./emcee.js";
 import * as Look from "./look.js";
 import * as F from "./failsafe.js";
@@ -16,6 +18,7 @@ let fq = "", fdiv = -1, fmiss = false, cq = "", cfilter = "all", imp = null, imp
 const S = () => doc.setup, T = () => doc.T;
 const saveLocal = () => { try { localStorage.setItem("ct_doc_" + doc.id, JSON.stringify(doc)); } catch (e) {} };
 
+window.CTCONNECT = () => { tvMsg = ""; go("tvc"); };
 export const current = () => ({ doc, sync, role: "director" });
 export function startDirector(opts) {
   ({ doc, sync, me } = opts); base = opts.base; fixDoc(doc);
@@ -82,13 +85,13 @@ function status() {
 
 // ---------- render ----------
 function render() {
-  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view || ["fix", "share", "check", "help", "emcee", "look"].includes(view) && b.dataset.v === "more"));
+  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view || ["fix", "share", "check", "help", "emcee", "look", "print", "nonet"].includes(view) && b.dataset.v === "more" || view === "tvc" && b.dataset.v === "tv"));
   $("#ttl").textContent = S().name || "Tournament";
   const here = S().players.filter(p => p.here).length;
   $("#status").textContent = !T() ? (S().players.length ? `${here} of ${S().players.length} checked in` : "Setting up") : T().final ? "Final" : `Round ${T().round} of ${T().rounds}`;
   status();
   frame(view === "tv"); if (view === "tv") { $("#app").innerHTML = ""; return; }
-  try { $("#app").innerHTML = ({ setup: vSetup, checkin: vCheckin, round: vRound, stand: vStand, more: vMore, emcee: () => EM.view(doc, emI < 0 ? emI = EM.suggest(doc) : emI, emEdit), look: Look.view, fix: vFix, share: vShare, check: vCheck, help: vHelp })[view](); bind(); applyFilters(); }
+  try { $("#app").innerHTML = ({ setup: vSetup, checkin: vCheckin, round: vRound, stand: vStand, more: vMore, emcee: () => EM.view(doc, emI < 0 ? emI = EM.suggest(doc) : emI, emEdit), look: Look.view, tvc: vConnect, print: vPrint, nonet: vNoNet, fix: vFix, share: vShare, check: vCheck, help: vHelp })[view](); bind(); applyFilters(); }
   catch (e) { F.recordError("drawing " + view, e); }
 }
 // the remote is the real board page in a frame; it is made once and only shown or hidden, so it never loses its place
@@ -99,19 +102,23 @@ function frame(on) {
 }
 const noT = () => `<div class="card"><h2>Not started yet</h2><p class="mute">Set up players, check them in, then start round 1.</p><button class="main" data-go="checkin">Go to Check-in</button></div>`;
 
+// clubs and hosts used before on this device, offered while typing; the last club is filled in for new tournaments
+const orgs = () => { try { return JSON.parse(localStorage.getItem("ct_orgs")) || []; } catch (e) { return []; } };
+const addOrg = (o, k) => { try { if (k === "org") localStorage.setItem("ct_org", o); if (o) localStorage.setItem("ct_orgs", JSON.stringify([o, ...orgs().filter(x => x !== o)].slice(0, 12))); } catch (e) {} };
 function vSetup() {
   const s = S(), { g, un } = groups(s, s.players), locked = !!T();
   return `${locked ? `<div class="card"><h2>Tournament running</h2><p class="mute">${T().divs.map(d => esc(d.name) + ": " + Object.keys(d.players).length).join(" · ")}. Divisions and players are locked; points, pairing priorities and tiebreaks still apply from the next pairing.</p><button class="main" data-go="round">Go to the round</button></div>` : ""}
   <div class="card"><h2>1. Tournament</h2><div class="grid2" style="margin-top:10px">
     <div><label for="tname">Name</label><input id="tname" value="${esc(s.name)}"></div>
-    <div><label for="torg">Organizer line</label><input id="torg" value="${esc(s.org)}" placeholder="Twin Cities Chess Club"></div>
+    <div><label for="torg">Run by</label><input id="torg" list="orgs" value="${esc(s.org)}" placeholder="Your chess club"></div>
+    <div><label for="thost">Hosted by, if someone else</label><input id="thost" list="orgs" value="${esc(s.host)}" placeholder="Community education, a school"></div>
     <div><label for="tdate">Date</label><input id="tdate" value="${esc(s.date)}" placeholder="Sat, Jan 17"></div>
     <div><label for="tvenue">Venue</label><input id="tvenue" value="${esc(s.venue)}" placeholder="School and room"></div>
     <div><label for="tstart">Round 1 starts</label><input id="tstart" value="${esc(s.start)}" placeholder="9:30"></div>
     <div><label for="trounds">Rounds</label><select id="trounds" ${locked ? "disabled" : ""}>${[3, 4, 5, 6, 7].map(n => `<option ${n == s.rounds ? "selected" : ""}>${n}</option>`).join("")}</select></div>
     <div><label for="ttro">Trophies per division</label><select id="ttro">${[3, 4, 5, 6, 8, 10].map(n => `<option ${n == s.trophies ? "selected" : ""}>${n}</option>`).join("")}</select></div>
     <div><label for="thide">Surprise last round</label><select id="thide"><option value="1" ${s.hideLast ? "selected" : ""}>On: hide last-round results until awards</option><option value="0" ${s.hideLast ? "" : "selected"}>Off</option></select></div>
-  </div></div>
+  </div><datalist id="orgs">${orgs().map(o => `<option value="${esc(o)}">`).join("")}</datalist><p class="mute" id="hostp" style="margin-bottom:0" ${hostLine(s) ? "" : "hidden"}>Families see: <b>${esc(hostLine(s))}</b></p></div>
   ${locked ? "" : `<div class="card"><h2>2. Players</h2><p class="mute">${s.players.length ? `<b>${s.players.length} on the list.</b> Names, grades and ages can be edited in Check-in.` : "Nobody on the list yet. Import one, or add players by hand."}</p>
     ${impCard(!s.players.length)}<button id="addp" style="margin-top:8px">+ Add a player by hand</button>
     <details><summary>Practice: add fake players</summary><div class="row">${[12, 30, 55].map(n => `<button data-quick="${n}">${n} fake players</button>`).join("")}<button id="clearfake">Remove fake players</button></div></details></div>
@@ -251,8 +258,51 @@ function vStand() {
 // ---------- More: fixes, share, checks, help ----------
 function vMore() {
   return `<div class="card"><h2>More</h2><div class="screens" style="margin-top:8px">
-    <button data-go="share" class="bigbtn">🔗 Share links</button><button data-go="fix" class="bigbtn">🛠 Fixes</button><button data-go="check" class="bigbtn">✓ Checks</button><button data-go="emcee" class="bigbtn">🎤 Emcee script</button><button data-go="look" class="bigbtn">🎨 App look</button><button data-go="help" class="bigbtn">🆘 Something's wrong</button><button id="chkupd" class="bigbtn">⟳ Check for updates</button></div><p class="mute" style="margin-bottom:0">Version ${F.APP_VERSION}</p></div>
+    ${[["share", "🔗 Share links"], ["tvc", "📺 Connect a TV"], ["print", "🖨 Print and PDF"], ["emcee", "🎤 Emcee script"], ["fix", "🛠 Fixes"], ["check", "✓ Checks"], ["nonet", "📶 No internet?"], ["look", "🎨 App look"], ["help", "🆘 Something's wrong"]].map(([v, n]) => `<button data-go="${v}" class="bigbtn">${n}</button>`).join("")}<button id="chkupd" class="bigbtn">⟳ Check for updates</button></div><p class="mute" style="margin-bottom:0">Version ${F.APP_VERSION}</p></div>
     <div class="card"><h2>All tournaments</h2><p class="mute">Go back to your list to open another tournament or start a new one.</p><button id="home">My tournaments</button></div>`;
+}
+const tvAddr = () => (location.host + location.pathname.replace(/index\.html$/, "") + "tv").replace(/^www\./, "");
+let tvMsg = "", tvCode = "";
+function vConnect() {
+  const has = !!keysOf();
+  return `<button data-go="tv" style="margin-top:12px">‹ TV remote</button>
+  <div class="card"><h2>📺 Connect a TV</h2><ol class="steps"><li>On the TV, open its web browser. It's called <b>Internet</b> on Samsung, <b>Web browser</b> on LG, <b>Silk</b> on Fire TV.</li><li>Go to<div class="tvaddr">${esc(tvAddr())}</div></li><li>Type the code the TV shows:</li></ol>
+    ${has ? `<div class="linkbox"><input id="tvcode" class="codein" maxlength="7" value="${esc(tvCode)}" placeholder="ABC34" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code on the TV"><button class="main" id="tvgo">Connect</button></div>` : `<p class="warnbox">Open your control link once with internet first.</p>`}
+    ${tvMsg ? `<div class="${tvMsg[0] === "!" ? "warnbox" : "okbox"}" role="status">${esc(tvMsg.replace(/^!/, ""))}</div>` : ""}<p class="mute" style="margin-bottom:0">Or point your phone's camera at the code on the TV. Two TVs? Do it once on each. After that, everything is controlled from your TV tab.</p></div>
+  <div class="card"><h2>No browser on the TV, or a projector?</h2><p class="mute"><b>Streaming stick:</b> plug a stick that has a web browser into the HDMI port, then do the steps above. It works on any TV or projector, so you can bring your own.</p><p class="mute"><b>Mirror your phone:</b> show the TV screen on this phone, then use Cast or Smart View (Android), AirPlay (iPhone), or an HDMI cable. With a cable it even works with no internet.</p><button id="tvhere" class="bigbtn">Show the TV screen on this phone</button></div>
+  <div class="card"><h2>Laptop</h2><p class="mute">Open the same address in any browser, or copy the TV link from More > Share links.</p></div>`;
+}
+const keysOf = () => { const m = (JSON.parse(localStorage.getItem("ct_my") || "[]")).find(x => x.tid === doc.id); return m && m.keys && m.keys.tv ? m.keys : null; };
+// the TV screen, full screen on this phone, fed from this phone's own copy (no internet needed)
+function showHere() {
+  const o = document.createElement("div"); o.id = "here"; o.innerHTML = `<iframe src="board.html#tv" title="TV screen"></iframe><button aria-label="Close">✕ Close</button>`; document.body.append(o); keepAwake();
+  const b = o.querySelector("button"), peek = () => { b.classList.add("on"); clearTimeout(o.t); o.t = setTimeout(() => b.classList.remove("on"), 3500); };
+  const tap = document.createElement("div"); tap.className = "tap"; o.insertBefore(tap, b); tap.onclick = peek; peek();
+  b.onclick = () => { o.remove(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); try { screen.orientation.unlock(); } catch (e) {} };
+  if (o.requestFullscreen) o.requestFullscreen().then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock("landscape") : 0).catch(() => {});
+}
+let picks = null;
+function vPrint() {
+  picks = picks || (T() ? ["find", "sheets"] : ["welcome", "parents", "checkin"]);
+  return `<div class="card"><h2>🖨 Print and PDF</h2><p class="mute">Tick what you need. It all goes into one PDF, made on this phone. To email it, tap Email and send it to yourself.</p><div class="pills wrapp"><button data-pset="before">Before the event</button>${T() ? `<button data-pset="now">This round</button>` : ""}<button data-pset="pack">No-internet pack</button><button data-pset="none">Clear</button></div>
+    ${PP.SETS.map(([h, L]) => `<h3>${h}</h3>${L.map(([id, n, w, r]) => `<label class="tick ${r && !T() ? "dim" : ""}"><input type="checkbox" data-pick="${id}" ${picks.includes(id) ? "checked" : ""} ${r && !T() ? "disabled" : ""}><span><b>${n}</b><small>${r && !T() ? "After round 1 is paired" : w}</small></span></label>`).join("")}`).join("")}</div>
+  <div class="card papbar"><button class="main" data-pap="share">✉ Email</button><button data-pap="save">⬇ Save</button><button data-pap="print">🖨 Print</button></div>`;
+}
+const papOpt = () => { const k = keysOf(); return { viewerUrl: viewUrl(), arbUrl: k ? link({ t: doc.id, k: k.arb, r: "arb" }) : "", book: EM.book(doc) }; };
+async function paper(b, how, ids) {
+  const t = b.textContent; if (!ids.length) return toast("Tick at least one thing first"); b.disabled = true; b.textContent = "Making it…";
+  try { await EM.loadCards(); await PP[how](doc, ids, papOpt()); F.log("papers " + how, ids.join(", ")); } catch (e) { toast(e.message); F.log("papers failed", e.message); } b.disabled = false; b.textContent = t;
+}
+let offOk = null;
+function vNoNet() {
+  const on = sync.mode === "local" || sync.online;
+  return `<div class="card"><h2>📶 No internet?</h2>${on ? `<div class="okbox">You're online right now.</div>` : `<div class="warnbox"><b>You're offline.</b> Keep going: everything is saved on this phone and sent when you're back.</div>`}
+    <p><b>Your phone runs the whole tournament without internet.</b> Check-in, pairing, results, standings, awards and printing all work.</p>
+    ${offOk === null ? "" : offOk ? `<div class="okbox">This phone is ready for offline use.</div>` : `<div class="warnbox">This phone hasn't saved the app yet. Open it once with internet and wait a minute.</div>`}</div>
+  <div class="card"><h2>First try a hotspot</h2><p class="mute">School Wi-Fi blocking things? Turn on your phone's hotspot and connect the TV and arbiters to it. Live results use very little data.</p></div>
+  <div class="card"><h2>Really no connection</h2><ol class="steps"><li><b>Arbiters:</b> use printed result sheets and bring them to you. Type them in on the Round tab: board number, then who won. Taps they make on their own phones are kept there and sent later.</li><li><b>TV:</b> it keeps showing its last screen. To update it, connect your phone with an HDMI cable.<button id="tvhere" style="margin:8px 0 0;display:block">Show the TV screen on this phone</button></li><li><b>Parents:</b> hang up the printed pairings and standings. Their page catches up once you're back online.</li></ol>
+    <div class="row"><button data-go="round" class="main">Enter results</button><button id="packgo">Print the no-internet pack</button></div></div>
+  <div class="card"><h2>If this phone dies too</h2><p class="mute">Print the no-internet pack the night before. It has score charts and blank pairing sheets, so you can pair by hand.</p></div>`;
 }
 function playerOptions() {
   return T().divs.map((d, di) => `<optgroup label="${esc(d.name)}">${Object.values(d.players).sort((a, b) => (a.first + a.last).localeCompare(b.first + b.last)).map(p => `<option value="${di}|${p.id}">${esc(p.first + " " + p.last)}${p.withdrawnFrom ? " (withdrawn)" : ""}</option>`).join("")}</optgroup>`).join("");
@@ -335,7 +385,7 @@ function bind() {
   $$("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   const s = S();
   // setup
-  [["tname", "name"], ["torg", "org"], ["tdate", "date"], ["tvenue", "venue"], ["tstart", "start"]].forEach(([id, k]) => on(id, e => { s[k] = e.target.value; doc.rev++; saveLocal(); pushState(); }, "change"));
+  [["tname", "name"], ["torg", "org"], ["thost", "host"], ["tdate", "date"], ["tvenue", "venue"], ["tstart", "start"]].forEach(([id, k]) => on(id, e => { s[k] = e.target.value.trim(); if (k === "org" || k === "host") { addOrg(s[k], k); const h = $("#hostp"); if (h) { h.hidden = !hostLine(s); h.querySelector("b").textContent = hostLine(s); } } doc.rev++; saveLocal(); pushState(); }, "change"));
   [["xthx", "thanks"], ["xnt", "nextText"], ["xnu", "nextUrl"]].forEach(([id, k]) => on(id, e => { s[k] = e.target.value.trim(); commit("details", k); }, "change"));
   on("xmin", e => { s.roundMin = +e.target.value || 25; commit("round timer", s.roundMin); }, "change");
   on("xmd", e => { s.medals.on = e.target.value === "1"; commit("medals", s.medals.on); }, "change"); [["xmg", "gold"], ["xms", "silver"]].forEach(([id, k]) => on(id, e => { s.medals[k] = +e.target.value || 0; commit("medals", k); }, "change"));
@@ -344,8 +394,13 @@ function bind() {
   on("emedit", () => { emEdit = true; render(); }); on("emcancel", () => { emEdit = false; render(); });
   on("emsave", () => { s.cards[EM.cardId(emI)] = $("#emt").value.trim(); emEdit = false; commit("emcee card", emI); }); on("emreset", () => { delete s.cards[EM.cardId(emI)]; emEdit = false; commit("emcee card reset", emI); });
   $$("[data-emd]").forEach(i => i.onchange = () => { s.emcee[i.dataset.emd] = i.value.trim(); commit("emcee details", i.dataset.emd); }); 
-  const paper = (id, fn) => on(id, async () => { const b = $("#" + id), t = b.textContent; b.disabled = true; b.textContent = "Making it…"; try { await fn(await import("./script-pdf.js"), EM.book(doc)); } catch (e) { toast(e.message); F.log("script on paper failed", e.message); } b.disabled = false; b.textContent = t; });
-  paper("empdf", (m, k) => m.sharePdf(k)); paper("emsavepdf", (m, k) => m.savePdf(k)); paper("emprint", (m, k) => m.printBook(k));
+  [["empdf", "share"], ["emsavepdf", "save"], ["emprint", "print"]].forEach(([id, how]) => on(id, e => paper(e.target, how, ["emcee"])));
+  $$("[data-pap]").forEach(b => b.onclick = () => paper(b, b.dataset.pap, picks)); $$("[data-pick]").forEach(c => c.onchange = () => { picks = c.checked ? [...picks, c.dataset.pick] : picks.filter(x => x !== c.dataset.pick); });
+  $$("[data-pset]").forEach(b => b.onclick = () => { const k = b.dataset.pset; picks = k === "pack" ? PP.PACK.filter(x => T() || !["find", "sheets", "standings"].includes(x)) : k === "now" ? ["find", "sheets", "standings"] : k === "none" ? [] : ["welcome", "parents", "checkin", "groups", "rules", "boards", "arbqr", "emcee"]; render(); });
+  on("packgo", () => { picks = PP.PACK.filter(x => T() || !["find", "sheets", "standings"].includes(x)); go("print"); }); on("tvhere", showHere);
+  on("tvcode", e => { tvCode = e.target.value = e.target.value.toUpperCase(); }, "input"); on("tvcode", e => { if (e.key === "Enter") $("#tvgo").click(); }, "keydown");
+  on("tvgo", async () => { const b = $("#tvgo"), k = keysOf(); b.disabled = true; b.textContent = "Connecting…"; try { const { sendToTv } = await import("./pair.js"); await sendToTv(tvCode, doc.id, k.tv); tvMsg = "TV connected. Use the TV tab to choose what it shows."; tvCode = ""; F.log("TV connected"); } catch (e) { tvMsg = "!" + e.message; } render(); });
+  if (view === "nonet" && offOk === null) caches.keys().then(async ks => { const c = ks.find(k => k.startsWith("ct-")); offOk = !!(c && await (await caches.open(c)).match("js/director.js")); if (view === "nonet") render(); }).catch(() => {});
   if (view === "look") Look.bind(render);
   on("chkupd", () => window.CTUPDATE && window.CTUPDATE(true));
   on("trounds", e => { s.rounds = +e.target.value; commit("rounds", s.rounds); }, "change");

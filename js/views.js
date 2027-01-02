@@ -5,22 +5,26 @@ import { overlay, standings, pointsBefore, fixDoc } from "./model.js";
 import * as F from "./failsafe.js";
 
 // ================= ARBITER =================
-export function startArbiter({ sync, div }) {
-  let raw = null, res = {}, view = "results", fq = "", fdiv = div ?? -1, resUnsub = null, round = 0;
-  const pend = {};
+export function startArbiter({ sync, div, tid, onName = () => {} }) {
+  // the last copy this phone saw, so an arbiter can keep working after losing the internet
+  const SEEN = "ct_seen_" + tid; let raw = null, res = {}, view = "results", fq = "", fdiv = div ?? -1, resUnsub = null, round = 0;
+  const pend = {}; try { raw = fixDoc(JSON.parse(localStorage.getItem(SEEN))); round = raw && raw.T ? raw.T.round : 0; } catch (e) { raw = null; }
+  Object.entries(sync.waiting()).forEach(([p, v]) => { const m = p.split("/"); if (+m[1] === round) pend[m[2]] = v; });
+  const first = round; if (raw) onName(raw.setup.name);
   let name = localStorage.getItem("ct_name") || "";
   const D = () => overlay(raw, Object.assign({}, res, pend));
   $("#nav").innerHTML = `<button data-v="results"><b>✎</b>Results</button><button data-v="pairings"><b>♟</b>Pairings</button><button data-v="stand"><b>🏆</b>Standings</button><button data-v="help"><b>🆘</b>Help</button>`;
   $("#nav").style.gridTemplateColumns = "repeat(4,minmax(0,1fr))";
   $("#nav").onclick = e => { const b = e.target.closest("button"); if (b) { view = b.dataset.v; window.scrollTo(0, 0); render(); } };
-  sync.on("state", s => { raw = fixDoc(s); if (s && s.T && s.T.round !== round) { round = s.T.round; if (resUnsub) resUnsub(); resUnsub = sync.on("results/" + round, r => { res = r || {}; render(); }); } render(); },
+  if (first) resUnsub = sync.on("results/" + first, r => { res = r || {}; for (const b in pend) if (res[b] && res[b].at >= pend[b].at) delete pend[b]; render(); });
+  sync.on("state", s => { if (!s) return render(); raw = fixDoc(s); onName(raw.setup.name); try { localStorage.setItem(SEEN, JSON.stringify(s)); } catch (e) {} if (s && s.T && s.T.round !== round) { round = s.T.round; Object.keys(pend).forEach(b => delete pend[b]); if (resUnsub) resUnsub(); resUnsub = sync.on("results/" + round, r => { res = r || {}; render(); }); } render(); },
     e => { $("#app").innerHTML = `<div class="card"><h2>This link doesn't work anymore</h2><p class="mute">It may have been turned off. Ask the tournament director for a new arbiter link.</p></div>`; F.recordError("arbiter state", e); });
   sync.onStatus(() => status());
   function status() {
     const p = $("#sync"); if (!p) return;
     const off = sync.mode === "cloud" && !sync.online;
     p.className = "pill" + (off ? " bad" : "");
-    p.innerHTML = `<i></i>${off ? "Offline: results will send when back" : sync.pending ? sync.pending + " sending" : "Live"}`;
+    p.innerHTML = `<i></i>${off ? "No internet: results are saved, will send" : sync.pending ? sync.pending + " sending" : "Live"}`;
   }
   function render() {
     status();

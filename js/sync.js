@@ -17,25 +17,55 @@ async function firebase() {
   fb = { db: db.getDatabase(app), uid: cred.user.uid, ...db };
   return fb;
 }
-async function cloud(tid, key) {
-  const F = await firebase(), base = `t/${tid}`, R = p => F.ref(F.db, p ? `${base}/${p}` : base);
-  let pending = 0, statusCb = () => {};
-  const track = p => { pending++; statusCb(); return p.finally(() => { pending--; statusCb(); }); };
-  const api = {
-    mode: "cloud", uid: F.uid, online: false,
-    get pending() { return pending; },
-    onStatus(cb) { statusCb = cb; },
-    async create(keys) { await F.set(R("secret"), keys); await F.set(R(`members/${F.uid}`), keys.owner); await F.set(R("created"), Date.now()); },
-    async join() { if (key) await F.set(R(`members/${F.uid}`), key); },
-    on(path, cb, err) { return F.onValue(R(path), s => cb(s.val()), e => err && err(e)); },
-    set(path, v) { return track(F.set(R(path), v)); },
-    update(obj) { return track(F.update(R(), obj)); },
-    remove(path) { return track(F.remove(R(path))); },
-    async rotate(keys) { await F.set(R("secret"), keys); await F.set(R(`members/${F.uid}`), keys.owner); },
-    async secret() { return (await F.get(R("secret"))).val(); }
+// Starts right away, with or without internet. Until the first connection, changes wait here; results and new tournaments
+// also wait in this device's storage, so closing the app while offline loses nothing.
+const wait = ms => new Promise(r => setTimeout(r, ms)), LS = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+function cloud(tid, key) {
+  const OUT = "ct_out_" + tid, MAKE = "ct_make_" + tid, base = `t/${tid}`, subs = new Set(), held = {};
+  let F = null, R = null, ready = false, pending = 0, statusCb = () => {}, deadCb = () => {}, dead = null, settle; const first = new Promise((ok, no) => { settle = [ok, no]; }); first.catch(() => {});
+  const isRes = p => p.startsWith("results/"), track = p => { pending++; statusCb(); return p.finally(() => { pending--; statusCb(); }); };
+  const keep = (p, v) => { const o = LS.get(OUT) || {}; o[p] = v; LS.set(OUT, o); }, drop = (p, v) => { const o = LS.get(OUT); if (!o || !(p in o) || v !== undefined && JSON.stringify(o[p]) !== JSON.stringify(v)) return; delete o[p]; LS.set(OUT, Object.keys(o).length ? o : null); };
+  const attach = s => { s.un = F.onValue(R(s.path), x => s.cb(x.val()), e => s.err && s.err(e)); };
+  const write = (p, v) => {
+    if (isRes(p)) keep(p, v);
+    const done = pr => pr.then(() => { if (isRes(p)) drop(p, v); }, e => { if (isRes(p)) drop(p, v); throw e; });
+    if (ready) return track(done(F.set(R(p), v)));
+    const h = held[p] = held[p] || { waits: [] }; h.v = v; return track(new Promise((ok, no) => h.waits.push([ok, no])));
   };
-  // connection status (registered after api exists: Firebase can answer right away)
-  F.onValue(F.ref(F.db, ".info/connected"), s => { api.online = !!s.val(); statusCb(); });
+  async function connect() {
+    try { F = await firebase(); } catch (e) { statusCb(); await Promise.race([wait(8000), new Promise(r => addEventListener("online", r, { once: true }))]); return connect(); }
+    R = p => F.ref(F.db, p ? `${base}/${p}` : base);
+    F.onValue(F.ref(F.db, ".info/connected"), s => { api.online = !!s.val(); statusCb(); });
+    api.uid = F.uid;
+    try {
+      const mk = LS.get(MAKE);
+      if (mk) { let no = null; await F.set(R("secret"), mk).catch(e => { no = e; }); await F.set(R(`members/${F.uid}`), mk.owner).catch(e => { throw no || e; }); await F.set(R("created"), Date.now()).catch(() => {}); LS.set(MAKE, null); }
+      else if (key) await F.set(R(`members/${F.uid}`), key);
+    } catch (e) { dead = e; settle[1](e); deadCb(e); return; }
+    ready = true; subs.forEach(attach);
+    // "state" is left out: the listener above compares versions and sends ours if it's newer
+    const old = LS.get(OUT) || {}; for (const p in old) if (!held[p]) F.set(R(p), old[p]).then(() => drop(p, old[p]), () => drop(p));
+    for (const p in held) { const h = held[p]; delete held[p]; if (p === "state") { h.waits.forEach(w => w[0]()); continue; } F.set(R(p), h.v).then(() => { if (isRes(p)) drop(p, h.v); h.waits.forEach(w => w[0]()); }, e => { if (isRes(p)) drop(p); h.waits.forEach(w => w[1](e)); }); }
+    settle[0]("online"); statusCb();
+  }
+  // waits a few seconds for the internet, then goes on without it ("offline"); a wrong or switched-off link is refused
+  const soon = () => Promise.race([first, wait(navigator.onLine === false ? 400 : 7000).then(() => "offline")]);
+  const api = {
+    mode: "cloud", uid: null, online: false,
+    get pending() { return pending; },
+    waiting: () => LS.get(OUT) || {},
+    onStatus(cb) { statusCb = cb; },
+    onDead(cb) { deadCb = cb; if (dead) cb(dead); },
+    create(keys) { LS.set(MAKE, keys); if (!started) start(); return soon(); },
+    join() { if (!started) start(); return soon(); },
+    on(path, cb, err) { const s = { path, cb, err }; subs.add(s); if (ready) attach(s); return () => { subs.delete(s); if (s.un) s.un(); }; },
+    set: write,
+    update(obj) { return Promise.all(Object.entries(obj).map(([p, v]) => write(p, v))); },
+    remove(path) { if (!ready) return Promise.resolve(); return track(F.remove(R(path))); },
+    async rotate(keys) { if (!ready) throw new Error("This needs internet. Try again when you're connected."); await F.set(R("secret"), keys); await F.set(R(`members/${F.uid}`), keys.owner); },
+    async secret() { if (await soon() === "offline") throw new Error("offline"); return (await F.get(R("secret"))).val(); }
+  };
+  let started = false; const start = () => { started = true; connect(); };
   return api;
 }
 
@@ -53,7 +83,7 @@ function local(tid) {
   ch.onmessage = e => apply(e.data);
   return {
     mode: "local", uid: "local", online: true, pending: 0,
-    onStatus() {}, async create() {}, async join() {}, async rotate() {}, async secret() { return null; },
+    onStatus() {}, onDead() {}, waiting: () => ({}), async create() {}, async join() {}, async rotate() {}, async secret() { return null; },
     on(path, cb) { const s = { path, cb }; subs.push(s); cb(clone(get(mem, path))); return () => subs.splice(subs.indexOf(s), 1); },
     set(path, v) { return write([[path, v]]); },
     update(obj) { return write(Object.entries(obj)); },
@@ -64,7 +94,7 @@ function local(tid) {
 // The database silently drops empty lists and can't use names with dots as keys, so whole documents are stored as text.
 const DOCS = ["state", "tv", "pub"], pack = (p, v) => DOCS.includes(p) && v != null ? { j: JSON.stringify(v) } : v, unpack = (p, v) => DOCS.includes(p) && v && v.j ? JSON.parse(v.j) : v;
 export async function openSync(tid, key) {
-  const s = cloudReady() ? await cloud(tid, key) : local(tid), on = s.on, set = s.set, update = s.update;
+  const s = cloudReady() ? cloud(tid, key) : local(tid), on = s.on, set = s.set, update = s.update;
   s.on = (p, cb, err) => on(p, v => cb(unpack(p, v)), err);
   s.set = (p, v) => set(p, pack(p, v));
   s.update = o => update(Object.fromEntries(Object.entries(o).map(([p, v]) => [p, pack(p, v)])));

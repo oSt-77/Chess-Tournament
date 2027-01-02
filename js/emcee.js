@@ -1,6 +1,7 @@
 // Emcee script: cue cards filled in from the setup. Every card can be reworded; the wording is saved with the tournament.
 import E from "./engine.js";
 import { esc, half } from "./ui.js";
+import { hostLine } from "./model.js";
 let CARDS = null;
 export const loadCards = async () => CARDS || (CARDS = await (await fetch("data/emcee.json")).json());
 // details only the director knows: [key, label, example]
@@ -8,7 +9,7 @@ export const DETAILS = [["staff_line", "Introduce the coaches", "I'm Coach Sam, 
 const TIE = { h2h: "head-to-head", buchholz: "Buchholz (BOOK-holts)", median: "Median Buchholz", wins: "most wins", sb: "Sonneborn-Berger" };
 function values(doc) {
   const S = doc.setup, T = doc.T, sc = (T || S).scoring, here = S.players.filter(p => p.here).length, divs = T ? T.divs.map(d => d.name) : S.divs.map(d => d[0]);
-  return { ...S.emcee, clock_minutes: S.emcee.clock_minutes || "10", name: S.name, organizer: S.org, start_time: S.start, rounds: S.rounds, players: T ? T.divs.reduce((a, d) => a + Object.keys(d.players).length, 0) : here || S.players.length, sections: divs.length, sw: "group", groups: divs.join(", "),
+  return { ...S.emcee, clock_minutes: S.emcee.clock_minutes || "10", name: S.name, organizer: S.host && S.host !== S.org ? S.host + (S.org ? " and run by " + S.org : "") : S.org, start_time: S.start, rounds: S.rounds, players: T ? T.divs.reduce((a, d) => a + Object.keys(d.players).length, 0) : here || S.players.length, sections: divs.length, sw: "group", groups: divs.join(", "),
     win: half(sc.win), draw: half(sc.draw), bye: half(sc.bye), hbye: half(sc.hbye), round_minutes: S.roundMin, ties: (T || S).tiebreaks.filter(x => x[1]).slice(0, 3).map(x => TIE[x[0]]).join(", then "),
     tieorder: (T || S).tiebreaks.filter(x => x[1]).map((x, j) => `${j + 1}. ${TIE[x[0]].replace(/ \(.*/, "")}`).join(", "),
     thanks: S.thanks || "Thank you to every parent and volunteer who made today happen!", next: S.nextText ? "Next tournament: " + S.nextText + "." : "See you at the next one!" };
@@ -37,8 +38,8 @@ export function view(doc, i, editing) {
   const body = k => {
     if (k === "blanks") return `<p class="mute">Names, times and points come from Setup. These are the rest. They fill in everywhere, also on paper.</p><div class="grid2">${DETAILS.map(([d, l, ex]) => `<div><label for="em_${d}">${l}</label><input id="em_${d}" data-emd="${d}" value="${esc(doc.setup.emcee[d] || "")}" placeholder="${esc(ex)}"></div>`).join("")}</div>`;
     const c = CARDS[k], t = cardText(doc, k), own = (doc.setup.cards || {})[c.id] !== undefined;
-    return `<p class="mute">${fill(c.w, V)}</p>` + (editing ? `<textarea id="emt" style="min-height:300px;font:16px/1.5 inherit">${esc(t)}</textarea><p class="mute">Blank line between points. The first line of each point is the bold one. Words in {braces} fill in by themselves.</p><div class="row"><button class="main" id="emsave">Save</button><button id="emcancel">Cancel</button>${own ? `<button id="emreset">Back to the suggested text</button>` : ""}</div>`
-      : points(t).map(([a, ...r]) => `<div class="cp"><b>${fill(a, V)}</b>${r.map(x => `<p>${fill(x, V)}</p>`).join("")}</div>`).join("") + `<div class="row"><button data-em="${ord[pos - 1]}" ${pos > 0 ? "" : "disabled"}>◀ Back</button><button class="main" data-em="${ord[pos + 1]}" ${pos < ord.length - 1 ? "" : "disabled"} style="flex:1">Next ▶</button><button id="emedit">Edit</button></div>`);
+    return `<p class="mute">${fill(c.w, V)}</p>` + (editing ? `<textarea id="emt" style="min-height:300px;font:16px/1.5 inherit">${esc(t)}</textarea><p class="mute">Blank line between points. The first line of each point is the bold one. Start a line with "Or:" for another way to say it. Words in {braces} fill in by themselves.</p><div class="row"><button class="main" id="emsave">Save</button><button id="emcancel">Cancel</button>${own ? `<button id="emreset">Back to the suggested text</button>` : ""}</div>`
+      : points(t).map(([a, ...r]) => `<div class="cp"><b>${fill(a, V)}</b>${r.map(x => /^Or: /.test(x) ? `<p class="alt"><i>Or</i>${fill(x.slice(4), V)}</p>` : `<p>${fill(x, V)}</p>`).join("")}</div>`).join("") + `<div class="row"><button data-em="${ord[pos - 1]}" ${pos > 0 ? "" : "disabled"}>◀ Back</button><button class="main" data-em="${ord[pos + 1]}" ${pos < ord.length - 1 ? "" : "disabled"} style="flex:1">Next ▶</button><button id="emedit">Edit</button></div>`);
   };
   const name = k => k === "blanks" ? "Fill in the blanks" : CARDS[k].t.replace(/^Awards: (.)/, (m, c) => c.toUpperCase()).replace(" (just for you)", "");
   return `<div class="emhead"><h2>🎤 Emcee script</h2><div class="parts" role="group" aria-label="Part of the day">${PARTS.map((p, k) => `<button data-em="${at(p[1][0])}" class="${k === part ? "on" : ""}" aria-pressed="${k === part}">${p[0]}</button>`).join("")}</div></div>
@@ -50,6 +51,6 @@ export function view(doc, i, editing) {
 // everything in day order, filled in, for paper
 export function book(doc) {
   const V = values(doc), f = t => t.replace(/\{(\w+)\}/g, (m, k) => V[k] || V[k] === 0 ? V[k] : `________ (${LBL[k] || k})`);
-  return { title: (doc.setup.name ? doc.setup.name + " " : "") + "emcee script", sub: [doc.setup.org, doc.setup.date, doc.setup.venue].filter(Boolean).join("  ·  ") || "Made with Chess Cove",
+  return { title: (doc.setup.name ? doc.setup.name + " " : "") + "emcee script", sub: [hostLine(doc.setup), doc.setup.date, doc.setup.venue].filter(Boolean).join("  ·  ") || "Made with Chess Cove",
     parts: PARTS.map(([name, ids]) => ({ name, cards: ids.filter(x => x !== "blanks").map(at).map(k => ({ t: CARDS[k].t, w: f(CARDS[k].w), pts: points(cardText(doc, k)).map(p => p.map(f)) })) })) };
 }
