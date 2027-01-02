@@ -340,10 +340,12 @@ function bind() {
   on("xmin", e => { s.roundMin = +e.target.value || 25; commit("round timer", s.roundMin); }, "change");
   on("xmd", e => { s.medals.on = e.target.value === "1"; commit("medals", s.medals.on); }, "change"); [["xmg", "gold"], ["xms", "silver"]].forEach(([id, k]) => on(id, e => { s.medals[k] = +e.target.value || 0; commit("medals", k); }, "change"));
   // emcee, look, updates
-  $$("[data-em]").forEach(b => b.onclick = () => { emI = +b.dataset.em; emEdit = false; render(); scrollTo(0, 0); const o = $("#emp .on"); if (o) o.scrollIntoView({ block: "nearest", inline: "center" }); });
+  $$("[data-em]").forEach(b => b.onclick = () => { const v = b.dataset.em; emI = v === "blanks" ? v : +v; emEdit = false; render(); const o = $(".acc .open"); scrollTo(0, o && o.previousElementSibling ? o.getBoundingClientRect().top + scrollY - 12 : 0); });
   on("emedit", () => { emEdit = true; render(); }); on("emcancel", () => { emEdit = false; render(); });
   on("emsave", () => { s.cards[EM.cardId(emI)] = $("#emt").value.trim(); emEdit = false; commit("emcee card", emI); }); on("emreset", () => { delete s.cards[EM.cardId(emI)]; emEdit = false; commit("emcee card reset", emI); });
-  $$("[data-emd]").forEach(i => i.onchange = () => { s.emcee[i.dataset.emd] = i.value.trim(); commit("emcee details", i.dataset.emd); }); on("emcopy", () => copyText(EM.all(doc)));
+  $$("[data-emd]").forEach(i => i.onchange = () => { s.emcee[i.dataset.emd] = i.value.trim(); commit("emcee details", i.dataset.emd); }); 
+  const paper = (id, fn) => on(id, async () => { const b = $("#" + id), t = b.textContent; b.disabled = true; b.textContent = "Making it…"; try { await fn(await import("./script-pdf.js"), EM.book(doc)); } catch (e) { toast(e.message); F.log("script on paper failed", e.message); } b.disabled = false; b.textContent = t; });
+  paper("empdf", (m, k) => m.sharePdf(k)); paper("emsavepdf", (m, k) => m.savePdf(k)); paper("emprint", (m, k) => m.printBook(k));
   if (view === "look") Look.bind(render);
   on("chkupd", () => window.CTUPDATE && window.CTUPDATE(true));
   on("trounds", e => { s.rounds = +e.target.value; commit("rounds", s.rounds); }, "change");

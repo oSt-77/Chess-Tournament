@@ -1,9 +1,9 @@
 // Offline support. Change VERSION on every update; the app then offers "Update ready" instead of switching mid-event.
-const VERSION = "ct-1.2.0";
+const VERSION = "ct-1.3.0";
 // the photo reader (vendor/ocr, 9 MB) and the PDF reader are saved the first time they are used
 const FILES = ["./", "index.html", "board.html", "results.html", "css/app.css", "firebase-config.js", "data/emcee.json",
-  ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet"].map(x => `js/${x}.js`),
-  "vendor/qrcode.js", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
+  ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet", "script-pdf"].map(x => `js/${x}.js`),
+  "vendor/qrcode.js", "vendor/jspdf.js", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
   "manifest.webmanifest", ...["icons/cove-180.png", "icons/cove-192.png", "icons/cove-512.png", "icons/knight-line.svg", "css/tour.svg", "css/wave1.svg", "css/wave2.svg"]];
 
 // cache: "reload" skips the browser's own short-term cache, so an update never installs a stale copy of a file

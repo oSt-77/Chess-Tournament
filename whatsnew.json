@@ -1,9 +1,8 @@
 {
- "version": "1.2.0",
+ "version": "1.3.0",
  "notes": [
-  "New name and icon: Chess Cove, with a redrawn knight",
-  "Parents' page: your child's group comes first, fewer tabs",
-  "Tiebreaks explained in the emcee script",
-  "3 new color sets and 3 new backgrounds"
+  "Emcee script: 4 clear parts instead of a long row of tabs",
+  "Print the script, save it as a PDF or email it to yourself",
+  "Parents' page: the list is now called Standings"
  ]
 }

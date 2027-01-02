@@ -18,7 +18,6 @@ export const cardId = i => CARDS[i].id;
 export const cardText = (doc, i) => (doc.setup.cards || {})[CARDS[i].id] ?? CARDS[i].x;
 const LBL = { name: "tournament name", organizer: "organizer", start_time: "start time", ...Object.fromEntries(DETAILS.map(d => [d[0], d[1].toLowerCase()])) };
 const fill = (t, V) => esc(t).replace(/\{(\w+)\}/g, (m, k) => V[k] !== undefined && V[k] !== "" && V[k] !== null ? esc(V[k]) : `<mark>[${esc(LBL[k] || k)}]</mark>`);
-export const plain = (t, doc) => { const V = values(doc); return t.replace(/\{(\w+)\}/g, (m, k) => V[k] || `[${LBL[k] || k}]`); };
 // which card fits right now
 export function suggest(doc) {
   const T = doc.T, at = t => Math.max(0, CARDS.findIndex(c => c.t.startsWith(t)));
@@ -26,14 +25,31 @@ export function suggest(doc) {
   if (T.final) return at("Awards: build up"); if (T.round === T.rounds) return at("Final round"); if (T.round === 1 && !T.divs.some(d => d.rounds[0].boards.some(x => x.r))) return at("Send-off");
   return at("Between rounds");
 }
+// four parts of the day, so the script isn't one long row of tabs
+const PARTS = [["Opening", [0, 1, 2, 3, 4, 5]], ["Rounds", [6, 7, 8, 9]], ["Awards", [11, 12, 13]], ["For you", ["ties", 10, "blanks"]]];
+const at = id => id === "blanks" ? id : CARDS.findIndex(c => c.id === id), ORDER = () => PARTS.flatMap(p => p[1]).map(at);
+const partOf = i => PARTS.findIndex(p => p[1].map(at).includes(i));
+const empty = doc => DETAILS.filter(d => !doc.setup.emcee[d[0]] && d[0] !== "clock_minutes").length;
+const points = t => t.split(/\n\s*\n/).filter(x => x.trim()).map(x => x.trim().split("\n"));
 export function view(doc, i, editing) {
   if (!CARDS) return `<div class="card"><p class="mute">Loading the script…</p></div>`;
-  const V = values(doc), c = CARDS[i], t = cardText(doc, i), now = suggest(doc), own = (doc.setup.cards || {})[c.id] !== undefined;
-  return `<div class="pills" id="emp">${CARDS.map((x, k) => `<button data-em="${k}" class="${k === i ? "on" : ""}">${k === now ? "● " : ""}${esc(x.t)}</button>`).join("")}</div>
-  <div class="card cue"><h2>${esc(c.t)}</h2><p class="mute">${fill(c.w, V)}</p>
-    ${editing ? `<textarea id="emt" style="min-height:300px;font:16px/1.5 inherit">${esc(t)}</textarea><p class="mute">Blank line between points. The first line of each point is the bold one. Words in {braces} fill in by themselves.</p><div class="row"><button class="main" id="emsave">Save</button><button id="emcancel">Cancel</button>${own ? `<button id="emreset">Back to the suggested text</button>` : ""}</div>`
-      : t.split(/\n\s*\n/).filter(x => x.trim()).map(p => { const [a, ...r] = p.trim().split("\n"); return `<div class="cp"><b>${fill(a, V)}</b>${r.map(x => `<p>${fill(x, V)}</p>`).join("")}</div>`; }).join("") + `<div class="row"><button data-em="${Math.max(0, i - 1)}" ${i ? "" : "disabled"}>◀ Back</button><button class="main" data-em="${Math.min(CARDS.length - 1, i + 1)}" ${i < CARDS.length - 1 ? "" : "disabled"} style="flex:1">Next ▶</button><button id="emedit">Edit</button></div>`}</div>
-  <div class="card"><details ${DETAILS.some(d => !doc.setup.emcee[d[0]]) ? "open" : ""}><summary>Fill in the blanks</summary><p class="mute">Names, times and points come from Setup. These are the rest.</p><div class="grid2">${DETAILS.map(([k, l, ex]) => `<div><label for="em_${k}">${l}</label><input id="em_${k}" data-emd="${k}" value="${esc(doc.setup.emcee[k] || "")}" placeholder="${esc(ex)}"></div>`).join("")}</div></details>
-    <button id="emcopy">Copy the whole script</button><p class="mute">A suggestion, not a rule: change any card to sound like you. The awards names and tie explanations are on TV > Awards.</p></div>`;
+  const V = values(doc), now = suggest(doc), part = Math.max(0, partOf(i)), ord = ORDER(), pos = ord.indexOf(i), left = empty(doc);
+  const body = k => {
+    if (k === "blanks") return `<p class="mute">Names, times and points come from Setup. These are the rest. They fill in everywhere, also on paper.</p><div class="grid2">${DETAILS.map(([d, l, ex]) => `<div><label for="em_${d}">${l}</label><input id="em_${d}" data-emd="${d}" value="${esc(doc.setup.emcee[d] || "")}" placeholder="${esc(ex)}"></div>`).join("")}</div>`;
+    const c = CARDS[k], t = cardText(doc, k), own = (doc.setup.cards || {})[c.id] !== undefined;
+    return `<p class="mute">${fill(c.w, V)}</p>` + (editing ? `<textarea id="emt" style="min-height:300px;font:16px/1.5 inherit">${esc(t)}</textarea><p class="mute">Blank line between points. The first line of each point is the bold one. Words in {braces} fill in by themselves.</p><div class="row"><button class="main" id="emsave">Save</button><button id="emcancel">Cancel</button>${own ? `<button id="emreset">Back to the suggested text</button>` : ""}</div>`
+      : points(t).map(([a, ...r]) => `<div class="cp"><b>${fill(a, V)}</b>${r.map(x => `<p>${fill(x, V)}</p>`).join("")}</div>`).join("") + `<div class="row"><button data-em="${ord[pos - 1]}" ${pos > 0 ? "" : "disabled"}>◀ Back</button><button class="main" data-em="${ord[pos + 1]}" ${pos < ord.length - 1 ? "" : "disabled"} style="flex:1">Next ▶</button><button id="emedit">Edit</button></div>`);
+  };
+  const name = k => k === "blanks" ? "Fill in the blanks" : CARDS[k].t.replace(/^Awards: (.)/, (m, c) => c.toUpperCase()).replace(" (just for you)", "");
+  return `<div class="emhead"><h2>🎤 Emcee script</h2><div class="parts" role="group" aria-label="Part of the day">${PARTS.map((p, k) => `<button data-em="${at(p[1][0])}" class="${k === part ? "on" : ""}" aria-pressed="${k === part}">${p[0]}</button>`).join("")}</div></div>
+  ${left && i !== "blanks" ? `<button class="blankbar" data-em="blanks"><span>${left} blank${left === 1 ? "" : "s"} to fill in</span><span>Fill in ›</span></button>` : ""}
+  <div class="card cue acc">${PARTS[part][1].map(at).map(k => `<section class="${k === i ? "open" : ""}"><button class="acch" data-em="${k}" aria-expanded="${k === i}"><span>${esc(name(k))}</span>${k === now ? `<em>Now</em>` : k === "blanks" && left ? `<em>${left} left</em>` : ""}<i aria-hidden="true">${k === i ? "−" : "+"}</i></button>${k === i ? `<div class="accb">${body(k)}</div>` : ""}</section>`).join("")}</div>
+  <div class="card"><h2>On paper</h2><p class="mute">The whole script in large print, with your details filled in. Anything still blank gets a line to write on.</p><div class="screens"><button class="bigbtn main" id="empdf">✉ Email or share PDF</button><button class="bigbtn" id="emsavepdf">⬇ Save PDF</button><button class="bigbtn" id="emprint">🖨 Print</button></div>
+    <p class="mute" style="margin-bottom:0">To email it, pick Gmail or Mail and send it to yourself. The winners' names and tie explanations are on TV > Awards.</p></div>`;
 }
-export const all = doc => CARDS.map((c, i) => `${c.t.toUpperCase()}\n(${plain(c.w, doc)})\n\n${plain(cardText(doc, i), doc)}`).join("\n\n----------\n\n");
+// everything in day order, filled in, for paper
+export function book(doc) {
+  const V = values(doc), f = t => t.replace(/\{(\w+)\}/g, (m, k) => V[k] || V[k] === 0 ? V[k] : `________ (${LBL[k] || k})`);
+  return { title: (doc.setup.name ? doc.setup.name + " " : "") + "emcee script", sub: [doc.setup.org, doc.setup.date, doc.setup.venue].filter(Boolean).join("  ·  ") || "Made with Chess Cove",
+    parts: PARTS.map(([name, ids]) => ({ name, cards: ids.filter(x => x !== "blanks").map(at).map(k => ({ t: CARDS[k].t, w: f(CARDS[k].w), pts: points(cardText(doc, k)).map(p => p.map(f)) })) })) };
+}
