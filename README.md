@@ -21,6 +21,7 @@ A phone app for running scholastic Swiss chess tournaments: check-in, pairings, 
 - `js/parse.js`: reads rosters from PDF, Excel, CSV, photos and scans, all on the device
 - `js/sheet.js`: player form that stays above the keyboard. `js/emcee.js` + `data/emcee.json`: emcee script. `js/look.js`: app colors, layouts, backgrounds
 - `js/papers.js`: signs, QR codes, sheets and the no-internet pack as PDF
+- `js/puzzles.js`: fresh TV puzzles from the Lichess API (CC0), `vendor/chess.js` (BSD) turns them into a board
 - `js/failsafe.js`: action log, crash banner, snapshots, Copy for Claude report
 - `database.rules.json`: who may read or change what (paste into Firebase > Realtime Database > Rules)
 - `vendor/`: Firebase SDK 13.4.0, pdf.js 3.11.174, qrcode-generator 1.4.4, Tesseract.js 5.1.1 (photo reading), jsPDF 2.5.2 (emcee script PDF)

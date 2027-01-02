@@ -1,10 +1,10 @@
 // Offline support. Change VERSION on every update; the app then offers "Update ready" instead of switching mid-event.
-const VERSION = "ct-1.5.0";
+const VERSION = "ct-1.6.0";
 // the photo reader (vendor/ocr, 9 MB) and the PDF reader are saved the first time they are used
 const FILES = ["./", "index.html", "board.html", "results.html", "css/app.css", "firebase-config.js", "data/emcee.json", "data/pieces.json",
-  ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet", "papers", "pair", "awake"].map(x => `js/${x}.js`),
-  "vendor/qrcode.js", "vendor/jspdf.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js", "vendor/awake.mp4", "tv/index.html", "tv/", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
-  "manifest.webmanifest", ...["icons/knight1-180.png", "icons/knight1-192.png", "icons/knight1-512.png", "icons/knight-line.svg", "css/tour.svg", "css/wave1.svg", "css/wave2.svg"]];
+  ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet", "papers", "pair", "awake", "puzzles"].map(x => `js/${x}.js`),
+  "vendor/qrcode.js", "vendor/jspdf.js", "vendor/chess.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js", "vendor/awake.mp4", "tv/index.html", "tv/", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-database.js",
+  "manifest.webmanifest", ...["icons/knight2-180.png", "icons/knight2-192.png", "icons/knight2-512.png", "icons/knight-line.svg", "css/tour.svg", "css/wave1.svg", "css/wave2.svg"]];
 
 // cache: "reload" skips the browser's own short-term cache, so an update never installs a stale copy of a file
 self.addEventListener("install", e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" }))))));

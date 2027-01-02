@@ -6,6 +6,7 @@ import { parseList, fileText } from "./parse.js";
 import { boardState, publicData, boardDb, isFinal, names } from "./bridge.js";
 import { resultsOf } from "./tv.js";
 import { openSheet, closeSheet } from "./sheet.js";
+import * as PZL from "./puzzles.js";
 import * as PP from "./papers.js";
 import { keepAwake } from "./awake.js";
 import * as EM from "./emcee.js";
@@ -18,6 +19,18 @@ let fq = "", fdiv = -1, fmiss = false, cq = "", cfilter = "all", imp = null, imp
 const S = () => doc.setup, T = () => doc.T;
 const saveLocal = () => { try { localStorage.setItem("ct_doc_" + doc.id, JSON.stringify(doc)); } catch (e) {} };
 
+// the TV remote's puzzle buttons. Shown puzzles travel inside the TV settings, so the TV needs nothing else.
+const pzHist = []; let pzAt = -1, pzBusy = false;
+window.CTPUZ = {
+  levels: PZL.LEVELS.map(l => [l[0], l[1]]),
+  note: l => { const n = PZL.stock(l); return n ? `Fresh from Lichess, never repeated on this phone. ${n} more saved for offline.` : navigator.onLine === false ? "Offline with none saved, so these are the built-in puzzles." : "Getting fresh puzzles from Lichess…"; },
+  async get(dir, level) {
+    if (pzBusy) return; const l = level || tv.pzl || "easy"; if (dir < 0) { if (pzAt > 0) saveTv({ ...tv, pzd: pzHist[--pzAt], pzA: false }); else toast("That's the first one"); return; }
+    if (!level && pzAt < pzHist.length - 1) return saveTv({ ...tv, pzd: pzHist[++pzAt], pzA: false });
+    pzBusy = true; if (!PZL.stock(l)) toast("Getting a fresh puzzle…"); let p = null; try { p = await PZL.next(l); } catch (e) { F.log("puzzle failed", e.message); } pzBusy = false;
+    if (p) { pzHist.push(p); pzAt = pzHist.length - 1; saveTv({ ...tv, pzl: l, pzd: p, pzA: false }); } else { toast("Couldn't reach Lichess. Showing a built-in puzzle."); saveTv({ ...tv, pzl: l, pzd: null, pz: ((tv.pz || 0) + 1) % 13, pzA: false }); }
+  }
+};
 window.CTCONNECT = () => { tvMsg = ""; go("tvc"); };
 export const current = () => ({ doc, sync, role: "director" });
 export function startDirector(opts) {
@@ -38,7 +51,7 @@ export function startDirector(opts) {
   }, e => F.recordError("state listener", e));
   sync.on("tv", v => { if (v && v.view) { tv = Object.assign(clone(DEFAULT_TV), v); board.changed(); } });
   sync.onStatus(() => status());
-  watchResults();
+  watchResults(); if (sync.mode === "cloud") setTimeout(() => PZL.topUp(), 9000);
   $("#nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; go(b.dataset.v); };
   render();
 }
@@ -60,7 +73,7 @@ function pushPub() { sync.update({ pub: publicData(doc, tv.pub), pubv: Date.now(
 function saveTv(v) {
   const pub = JSON.stringify(v.pub) !== JSON.stringify(tv.pub), was = tv.view;
   if (v.rounds) { const n = +v.rounds; delete v.rounds; if (T() && n >= T().round && n !== T().rounds) { F.snapshot(doc, "Before changing to " + n + " rounds"); T().rounds = n; S().rounds = n; T().final = false; tv = v; commit("number of rounds", n); } else if (!T()) { S().rounds = n; tv = v; commit("number of rounds", n); } }
-  tv = v; sync.set("tv", tv).catch(e => F.recordError("TV", e)); if (v.view !== was) F.log("TV screen", v.view);
+  tv = v; sync.set("tv", tv).catch(e => F.recordError("TV", e)); if (v.view !== was) { F.log("TV screen", v.view); if ((v.view === "puzzle" || v.view === "pizza") && !v.pzd) setTimeout(() => window.CTPUZ.get(1), 50); }
   if (v.unveil && isFinal(doc) && !doc.reveal) { T().final = true; doc.reveal = true; commit("revealed final standings"); toast("Final results are on the TV and the parents' page"); }
   else if (pub) pushPub();
   board.changed();

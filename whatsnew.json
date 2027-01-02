@@ -1,9 +1,7 @@
 {
- "version": "1.5.0",
+ "version": "1.6.0",
  "notes": [
-  "Hopkins signs are back: QR, arrows, Games in progress, board numbers",
-  "7 looks for printouts, with a preview",
-  "Emcee script fits on one sheet",
-  "TVs: shorter address, or use any tablet as the TV"
+  "TV puzzles: fresh ones from Lichess, 4 levels, never repeated",
+  "New knight icon with a clean black and white split"
  ]
 }
