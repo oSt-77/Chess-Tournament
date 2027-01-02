@@ -78,14 +78,19 @@ function pairPage(code, L) {
     catch (e) { toast(e.message); document.querySelectorAll("[data-tvgo]").forEach(x => { x.disabled = false; }); }
   });
 }
+// only when the club password is switched on in the database: new tournaments need it, joining one doesn't
+function askClub(wrong) {
+  $("#app").innerHTML = `<div class="card home"><h2>Club password</h2><p class="mute">${wrong ? "The password saved on this phone isn't right anymore." : "New tournaments need the club's password."} Arbiters don't need it: use the code or link from the director.</p><div class="linkbox"><input id="clubin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Club password"><button class="main" id="clubgo">Save</button></div></div><button id="bk">‹ Home</button>`;
+  $("#bk").onclick = home; $("#clubgo").onclick = () => { const v = $("#clubin").value.trim(); if (!v) return; localStorage.setItem("ct_club", v); home(); setTimeout(() => $("#new").click(), 50); };
+}
 function home() {
   $("#nav").style.display = "none"; document.body.classList.add("nonav");
   $("#ttl").textContent = "Chess Cove"; $("#sync").hidden = true; $("#status").textContent = cloudReady() ? "Cloud connected" : "This device only (cloud not set up yet)";
   const L = my(), K = links(), pair = P.get("pair");
   if (pair) return pairPage(pair, L);
   $("#app").innerHTML = `<div class="card home"><h2>Your tournaments</h2>${L.length || K.length ? `<div class="tlist">${L.map(x => `<button data-open="${esc(x.tid)}"><span><b>${esc(x.name)}</b><br><span class="mute">Made ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}${K.map((x, i) => `<button data-link="${i}"><span><b>${esc(x.name || "Tournament")}</b> <em class="role">Arbiter${x.d ? ", division " + (+x.d + 1) : ""}</em><br><span class="mute">Opened ${new Date(x.at).toLocaleDateString()}</span></span><span>›</span></button>`).join("")}</div>` : `<p class="mute">None yet.</p>`}
-    <button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button></div>
-  <div class="card"><h2>Got a link?</h2><p class="mute">Tap it, or paste it here. Arbiter links stay in your list above.</p><div class="linkbox"><input id="lkin" placeholder="Paste the link" autocomplete="off" autocapitalize="off" aria-label="Tournament link"><button class="main" id="lkgo">Open</button></div></div>
+    ${K.length && !L.length ? `<button id="new" class="lk" style="margin-top:12px">Running your own tournament? Start one</button>` : `<button class="main bigbtn" id="new" style="margin-top:12px;width:100%">+ New tournament</button>`}</div>
+  <div class="card"><h2>Got a code or a link?</h2><p class="mute">Arbiters: type the 6-character code from the director, or paste the link. The tournament stays in your list above.</p><div class="linkbox"><input id="lkin" placeholder="Code or link" autocomplete="off" autocapitalize="off" aria-label="Tournament link"><button class="main" id="lkgo">Open</button></div></div>
   <div class="card"><h2>Big screen</h2><p class="mute">On a laptop, tablet or spare phone plugged into a TV or projector. Your own phone stays the remote.</p><button id="astv">📺 Use this screen as a TV</button></div>
   <div class="card"><h2>App look</h2><p class="mute">Colors, light or dark, layout, text size and backgrounds.</p><button id="look">🎨 Change the look</button></div>
   ${installed() ? "" : `<div class="card" id="inst"><h2>Install the app</h2><p class="mute">${hasPrompt() ? "Puts Chess Cove on your home screen. It opens full screen and works like any other app." : /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "Open this page in Safari, tap Share, then Add to Home Screen." : "Open your browser's menu, then tap Install app or Add to Home screen."}</p>${hasPrompt() ? `<button class="main" id="doinst">Install</button>` : ""}</div>`}
@@ -97,18 +102,19 @@ function home() {
   document.querySelectorAll("[data-link]").forEach(b => b.onclick = () => { const x = K[+b.dataset.link], o = { t: x.tid, k: x.k, r: "arb" }; if (x.d) o.d = x.d; location.href = base + "?" + new URLSearchParams(o); });
   document.querySelectorAll("[data-dell]").forEach(b => b.onclick = async () => { if (await ask("Remove this arbiter link from your list?", ["Remove", "Cancel"]) !== 0) return; K.splice(+b.dataset.dell, 1); localStorage.setItem("ct_links", JSON.stringify(K)); home(); });
   // one tap when the phone lets us read the clipboard; otherwise paste it in by hand
-  $("#lkgo").onclick = async () => { const i = $("#lkin"); let v = i.value.trim(); if (!v) { try { v = (await navigator.clipboard.readText()).trim(); i.value = v; } catch (e) {} } const u = v && readLink(v); if (u) location.href = u; else { toast(v ? "That doesn't look like a Chess Cove link" : "Paste the link first"); i.focus(); } };
+  $("#lkgo").onclick = async () => { const i = $("#lkin"); let v = i.value.trim(); if (!v) { try { v = (await navigator.clipboard.readText()).trim(); i.value = v; } catch (e) {} } const cd = v.toUpperCase().replace(/[\s-]/g, ""); if (/^[A-Z0-9]{6}$/.test(cd)) { const b = $("#lkgo"); b.disabled = true; toast("Checking the code…"); try { const { useInvite } = await import("./pair.js"), m = await useInvite(cd); location.href = base + "?" + new URLSearchParams({ ...m, r: "arb" }); } catch (e) { toast(e.message); b.disabled = false; } return; }
+    const u = v && readLink(v); if (u) location.href = u; else { toast(v ? "That doesn't look like a Chess Cove link" : "Type the code or paste the link first"); i.focus(); } };
   $("#lkin").onkeydown = e => { if (e.key === "Enter") $("#lkgo").click(); };
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { if (await ask("Remove this tournament from this phone's list?", ["Remove", "Cancel"]) !== 0) return; saveMy(my().filter(x => x.tid !== b.dataset.del)); home(); });
   $("#new").onclick = async () => {
-    const id = randomKey(10), keys = { owner: randomKey(20), arb: randomKey(20), tv: randomKey(20) };
+    const id = randomKey(10), keys = { owner: randomKey(20), arb: randomKey(20), tv: randomKey(20) }, club = localStorage.getItem("ct_club"); if (club) keys.club = club;
     try {
       const sync = await openSync(id, keys.owner); await sync.create(keys);
       const L2 = my(); L2.unshift({ tid: id, name: "New tournament", keys, at: Date.now() }); saveMy(L2);
       const d = newDoc(id); d.setup.org = localStorage.getItem("ct_org") || ""; localStorage.setItem("ct_doc_" + id, JSON.stringify(d));
       F.log("created tournament", id);
       location.href = base + "?" + new URLSearchParams({ t: id, k: keys.owner });
-    } catch (e) { F.recordError("creating tournament", e); toast("Couldn't create it: " + e.message); }
+    } catch (e) { F.recordError("creating tournament", e); localStorage.removeItem("ct_make_" + id); if (/permission/i.test(e.message + e.code)) return askClub(!!club); toast("Couldn't create it: " + e.message); }
   };
 }
 

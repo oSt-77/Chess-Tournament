@@ -4,7 +4,7 @@ import { $, $$, esc, half, gr, clone, toast, ask, copyText, qrSvg, resText } fro
 import { PRESETS, DEFAULT_TV, divOf, groups, hostLine, planEven, applyEven, fixDoc, fakePlayers, PRACTICE_SCHOOLS, pointsBefore, standings, mergeResults, lastLocked } from "./model.js";
 import { parseList, fileText } from "./parse.js";
 import { boardState, publicData, boardDb, isFinal, names } from "./bridge.js";
-import { resultsOf } from "./tv.js";
+import { bigFrame, resultsOf } from "./tv.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import * as PZL from "./puzzles.js";
 import * as PP from "./papers.js";
@@ -19,19 +19,20 @@ let fq = "", fdiv = -1, fmiss = false, cq = "", cfilter = "all", imp = null, imp
 const S = () => doc.setup, T = () => doc.T;
 const saveLocal = () => { try { localStorage.setItem("ct_doc_" + doc.id, JSON.stringify(doc)); } catch (e) {} };
 
-// the TV remote's puzzle buttons. Shown puzzles travel inside the TV settings, so the TV needs nothing else.
-const pzHist = []; let pzAt = -1, pzBusy = false;
+// the TV remote's puzzle picker: look through puzzles here first, then put one on the TV. Shown puzzles travel inside the TV settings.
+const pzL = {}, pzI = {}; let pzBusy = false;
 window.CTPUZ = {
-  levels: PZL.LEVELS.map(l => [l[0], l[1]]),
-  note: l => { const n = PZL.stock(l), m = PZL.left(l); return `Real Lichess puzzles, never repeated on this phone. ${[n ? n + " fresh ones ready" : "", m === null ? "" : m.toLocaleString() + " more built in"].filter(Boolean).join(", ")}${n || m !== null ? ". " : ""}Works offline too.`; },
-  async get(dir, level) {
-    if (pzBusy) return; const l = level || tv.pzl || "easy"; if (dir < 0) { if (pzAt > 0) saveTv({ ...tv, pzd: pzHist[--pzAt], pzA: false }); else toast("That's the first one"); return; }
-    if (!level && pzAt < pzHist.length - 1) return saveTv({ ...tv, pzd: pzHist[++pzAt], pzA: false });
-    pzBusy = true; let p = null; try { p = await PZL.next(l); } catch (e) { F.log("puzzle failed", e.message); } pzBusy = false;
-    if (p) { pzHist.push(p); pzAt = pzHist.length - 1; saveTv({ ...tv, pzl: l, pzd: p, pzA: false }); } else {  saveTv({ ...tv, pzl: l, pzd: null, pz: ((tv.pz || 0) + 1) % 13, pzA: false }); }
-  }
+  levels: PZL.LEVELS.map(l => [l[0], l[1]]), cur: l => (pzL[l] || [])[pzI[l] || 0] || null, at: l => pzL[l] ? [pzI[l] + 1, pzL[l].length] : [0, 0],
+  note: l => { const n = PZL.stock(l), m = PZL.left(l); return `Real Lichess puzzles. One that has been on the TV is never offered again on this phone. ${[n ? n + " fresh" : "", m === null ? "" : m.toLocaleString() + " built in"].filter(Boolean).join(" + ")}${n || m !== null ? " left at this level. " : ""}Works offline.`; },
+  async go(l, dir = 0) {
+    if (pzBusy) return; const L = pzL[l] = pzL[l] || [], i = (pzI[l] || 0) + dir; if (i < 0) return toast("That's the first one");
+    if (i >= L.length) { pzBusy = true; try { L.push(await PZL.pick(l, new Set(Object.values(pzL).flat().map(x => x.id)))); } catch (e) { F.log("puzzle failed", e.message); } pzBusy = false; }
+    pzI[l] = Math.min(i, Math.max(0, L.length - 1));
+  },
+  async show(l) { if (!this.cur(l)) await this.go(l); const p = this.cur(l); if (!p) return; p.on = true; PZL.use(p); saveTv({ ...tv, pzl: l, pzd: p, pzA: false, view: tv.view === "pizza" ? "pizza" : "puzzle" }); }
 };
 window.CTCONNECT = () => { tvMsg = ""; go("tvc"); };
+window.CTPARENTS = () => go("parents");
 export const current = () => ({ doc, sync, role: "director" });
 export function startDirector(opts) {
   ({ doc, sync, me } = opts); base = opts.base; fixDoc(doc);
@@ -73,7 +74,7 @@ function pushPub() { sync.update({ pub: publicData(doc, tv.pub), pubv: Date.now(
 function saveTv(v) {
   const pub = JSON.stringify(v.pub) !== JSON.stringify(tv.pub), was = tv.view;
   if (v.rounds) { const n = +v.rounds; delete v.rounds; if (T() && n >= T().round && n !== T().rounds) { F.snapshot(doc, "Before changing to " + n + " rounds"); T().rounds = n; S().rounds = n; T().final = false; tv = v; commit("number of rounds", n); } else if (!T()) { S().rounds = n; tv = v; commit("number of rounds", n); } }
-  tv = v; sync.set("tv", tv).catch(e => F.recordError("TV", e)); if (v.view !== was) { F.log("TV screen", v.view); if ((v.view === "puzzle" || v.view === "pizza") && !v.pzd) setTimeout(() => window.CTPUZ.get(1), 50); }
+  tv = v; sync.set("tv", tv).catch(e => F.recordError("TV", e)); if (v.view !== was) { F.log("TV screen", v.view); if ((v.view === "puzzle" || v.view === "pizza") && !v.pzd) setTimeout(() => window.CTPUZ.show(tv.pzl || "easy"), 50); }
   if (v.unveil && isFinal(doc) && !doc.reveal) { T().final = true; doc.reveal = true; commit("revealed final standings"); toast("Final results are on the TV and the parents' page"); }
   else if (pub) pushPub();
   board.changed();
@@ -98,19 +99,23 @@ function status() {
 
 // ---------- render ----------
 function render() {
-  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view || ["fix", "share", "check", "help", "emcee", "look", "print", "nonet"].includes(view) && b.dataset.v === "more" || view === "tvc" && b.dataset.v === "tv"));
+  $$("#nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view || ["fix", "share", "check", "help", "emcee", "look", "print", "nonet", "parents"].includes(view) && b.dataset.v === "more" || view === "tvc" && b.dataset.v === "tv"));
   $("#ttl").textContent = S().name || "Tournament";
   const here = S().players.filter(p => p.here).length;
   $("#status").textContent = !T() ? (S().players.length ? `${here} of ${S().players.length} checked in` : "Setting up") : T().final ? "Final" : `Round ${T().round} of ${T().rounds}`;
   status();
-  frame(view === "tv"); if (view === "tv") { $("#app").innerHTML = ""; return; }
+  if (view === "parents") { if (!$("#pbar")) { $("#app").innerHTML = vParents(); bind(); } } else if (view === "tv") $("#app").innerHTML = "";
+  frame(view); if (view === "tv" || view === "parents") return;
   try { $("#app").innerHTML = ({ setup: vSetup, checkin: vCheckin, round: vRound, stand: vStand, more: vMore, emcee: () => EM.view(doc, emI < 0 ? emI = EM.suggest(doc) : emI, emEdit), look: Look.view, tvc: vConnect, print: vPrint, nonet: vNoNet, fix: vFix, share: vShare, check: vCheck, help: vHelp })[view](); bind(); applyFilters(); }
   catch (e) { F.recordError("drawing " + view, e); }
 }
 // the remote is the real board page in a frame; it is made once and only shown or hidden, so it never loses its place
-function frame(on) {
-  let f = $("#bframe"); document.body.classList.toggle("framed", on); document.documentElement.style.setProperty("--hh", $("header").offsetHeight + "px");
-  if (on && !f) { f = document.createElement("iframe"); f.id = "bframe"; f.title = "TV remote"; f.src = "board.html#remote"; document.body.appendChild(f); }
+function frame(v) {
+  const on = v === "tv", par = v === "parents"; let f = $("#bframe"), p = $("#pframe"); document.body.classList.toggle("framed", on || par); if (par) scrollTo(0, 0);
+  document.documentElement.style.setProperty("--hh", $("header").offsetHeight + (par ? $("#pbar").offsetHeight : 0) + "px");
+  // the real parents' page, exactly as families get it; removed when you leave so it isn't loading in the background
+  if (par && !p) { p = document.createElement("iframe"); p.id = "pframe"; p.className = "bfr"; p.title = "Parents' page"; p.src = viewUrl(); document.body.appendChild(p); } else if (!par && p) p.remove();
+  if (on && !f) { f = document.createElement("iframe"); f.id = "bframe"; f.className = "bfr"; f.title = "TV remote"; f.src = "board.html#remote"; document.body.appendChild(f); }
   if (f) f.hidden = !on;
 }
 const noT = () => `<div class="card"><h2>Not started yet</h2><p class="mute">Set up players, check them in, then start round 1.</p><button class="main" data-go="checkin">Go to Check-in</button></div>`;
@@ -269,9 +274,10 @@ function vStand() {
 }
 
 // ---------- More: fixes, share, checks, help ----------
+const vParents = () => `<div id="pbar"><button data-go="more">‹ More</button><span><b>Parents' page, live</b><small>New results show within about 15 seconds</small></span><button data-go="share">Share</button></div>`;
 function vMore() {
   return `<div class="card"><h2>More</h2><div class="screens" style="margin-top:8px">
-    ${[["share", "🔗 Share links"], ["tvc", "📺 Connect a TV"], ["print", "🖨 Print and PDF"], ["emcee", "🎤 Emcee script"], ["fix", "🛠 Fixes"], ["check", "✓ Checks"], ["nonet", "📶 No internet?"], ["look", "🎨 App look"], ["help", "🆘 Something's wrong"]].map(([v, n]) => `<button data-go="${v}" class="bigbtn">${n}</button>`).join("")}<button id="chkupd" class="bigbtn">⟳ Check for updates</button></div><p class="mute" style="margin-bottom:0">Version ${F.APP_VERSION}</p></div>
+    ${[["share", "🔗 Share links"], ["parents", "👪 See parents' page"], ["tvc", "📺 Connect a TV"], ["print", "🖨 Print and PDF"], ["emcee", "🎤 Emcee script"], ["fix", "🛠 Fixes"], ["check", "✓ Checks"], ["nonet", "📶 No internet?"], ["look", "🎨 App look"], ["help", "🆘 Something's wrong"]].map(([v, n]) => `<button data-go="${v}" class="bigbtn">${n}</button>`).join("")}<button id="chkupd" class="bigbtn">⟳ Check for updates</button></div><p class="mute" style="margin-bottom:0">Version ${F.APP_VERSION}</p></div>
     <div class="card"><h2>All tournaments</h2><p class="mute">Go back to your list to open another tournament or start a new one.</p><button id="home">My tournaments</button></div>`;
 }
 const tvAddr = () => (location.host + location.pathname.replace(/index\.html$/, "")).replace(/^www\./, "").replace(/\/$/, "");
@@ -288,27 +294,32 @@ function vConnect() {
 const keysOf = () => { const m = (JSON.parse(localStorage.getItem("ct_my") || "[]")).find(x => x.tid === doc.id); return m && m.keys && m.keys.tv ? m.keys : null; };
 // the TV screen, full screen on this phone, fed from this phone's own copy (no internet needed)
 function showHere() {
-  const o = document.createElement("div"); o.id = "here"; o.innerHTML = `<iframe src="board.html#tv" title="TV screen"></iframe><button aria-label="Close">✕ Close</button>`; document.body.append(o); keepAwake();
+  const o = document.createElement("div"); o.id = "here"; o.innerHTML = `<iframe src="board.html#tv" title="TV screen"></iframe><button aria-label="Close">✕ Close</button>`; document.body.append(o); bigFrame(o.querySelector("iframe")); keepAwake();
   const b = o.querySelector("button"), peek = () => { b.classList.add("on"); clearTimeout(o.t); o.t = setTimeout(() => b.classList.remove("on"), 3500); };
   const tap = document.createElement("div"); tap.className = "tap"; o.insertBefore(tap, b); tap.onclick = peek; peek();
   b.onclick = () => { o.remove(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); try { screen.orientation.unlock(); } catch (e) {} };
   if (o.requestFullscreen) o.requestFullscreen().then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock("landscape") : 0).catch(() => {});
 }
-let picks = null, pv = false;
-const LOOK0 = { style: "winter", per: 2, places: ["Check-in", "Playing hall"], dirs: ["right", "left"], count: 0 };
+let picks = null, pv = false, pvEl = null, pvT = 0;
+const LOOK0 = { style: "winter", card: "flat", copies: true, places: ["Check-in", "Playing hall"], dirs: ["right", "left"], count: 0 };
 const plook = () => { try { return { ...LOOK0, ...JSON.parse(localStorage.getItem("ct_paper")) }; } catch (e) { return { ...LOOK0 }; } }, setPlook = o => { try { localStorage.setItem("ct_paper", JSON.stringify({ ...plook(), ...o })); } catch (e) {} };
 function vPrint() {
-  picks = picks || (T() ? ["find", "sheets"] : ["welcome", "parents", "quiet"]); const k = plook();
-  const chips = (key, L, many) => `<div class="pills wrapp opt">${L.map(([v, n]) => { const on = many ? k[key].includes(v) : k[key] === v; return `<button data-po="${key}" data-pv="${esc(v)}" class="${on ? "on" : ""}" aria-pressed="${on}">${n}</button>`; }).join("")}</div>`;
-  const extra = { boards: () => `<p class="mute">Per sheet</p>${chips("per", [[1, "1, folds to stand"], [2, "2"], [4, "4"]])}<div class="cntrow"><label for="pcount">How many numbers</label><input id="pcount" type="number" min="2" max="200" inputmode="numeric" value="${k.count || ""}" placeholder="Auto"></div>`, arrows: () => `<p class="mute">Where to</p>${chips("places", PP.PLACES.map(x => [x, x]), 1)}<p class="mute">Arrow</p>${chips("dirs", PP.DIRS, 1)}` };
+  picks = picks || (T() ? ["pairings", "find", "sheets"] : [...PP.PRE]); const k = plook();
+  const chips = (key, L, many) => `<div class="pills wrapp opt">${L.map(([v, n]) => { const on = many ? k[key].includes(v) : k[key] === v; return `<button data-po="${key}" data-pv="${esc(v)}" class="${on ? "on" : ""}" aria-pressed="${on}">${on ? "✓ " : ""}${n}</button>`; }).join("")}</div>`;
+  const extra = { boards: () => `${chips("card", [["flat", "4 per page, flat"], ["tent", "4 folding tents per page"], ["card", "Tents on quarter-page cards"]])}<p class="mute">${{ flat: "Cut along the dashed lines.", tent: "Print on heavy paper, cut in four, fold each across the middle. The number shows on both sides.", card: "For heavy cards already cut to 4¼ × 5½ inches, one tent each. Print these on their own, with the paper size set to 4¼ × 5½ and Actual size." }[k.card] || ""}</p><div class="cntrow"><label for="pcount">How many numbers</label><input id="pcount" type="number" min="2" max="200" inputmode="numeric" value="${k.count || ""}" placeholder="Auto"></div>`, arrows: () => `<p class="mute">Where to</p>${chips("places", PP.PLACES.map(x => [x, x]), 1)}<p class="mute">Arrow</p>${chips("dirs", PP.DIRS, 1)}` };
   return `<div class="card"><h2>🖨 Print and PDF</h2><p class="mute">Tick what you need. It all goes into one PDF, made on this phone. To email it, tap Email and send it to yourself.</p>
     <h3>Look</h3><div class="pals">${PP.STYLES.map(x => `<button data-po="style" data-pv="${x[0]}" class="${k.style === x[0] ? "on" : ""}"><i style="background:${x[0] === "ink" ? "#fff" : `linear-gradient(135deg,${x[3]} 40%,${x[4]} 40% 70%,${x[5]} 70%)`};${x[0] === "ink" ? "border:2px solid #111" : ""}"></i>${x[1]}</button>`).join("")}</div>
-    <div class="pills wrapp" style="margin-top:14px"><button data-pset="signs">Signs</button><button data-pset="before">Before the event</button>${T() ? `<button data-pset="now">This round</button>` : ""}<button data-pset="pack">No-internet pack</button><button data-pset="none">Clear</button></div>
+    <button class="main bigbtn" data-pset="pre" style="margin-top:16px">⭐ Everything before the day, in one PDF</button><p class="mute">Signs, arrows, QR codes, board numbers, check-in list, script and the paper backup. Untick anything you don't need.</p>
+    <label class="tick"><input type="checkbox" id="pcopies" ${k.copies ? "checked" : ""}><span><b>Extra copies of signs</b><small>2 welcome, 4 parents' QR, 2 "Games in progress", like Hopkins</small></span></label>
+    <div class="pills wrapp" style="margin-top:14px"><button data-pset="signs">Signs</button>${T() ? `<button data-pset="now">This round</button>` : ""}<button data-pset="pack">No-internet pack</button><button data-pset="none">Clear</button></div>
     ${PP.SETS.map(([h, L]) => `<h3>${h}</h3>${L.map(([id, n, w, r]) => `<label class="tick ${r && !T() ? "dim" : ""}"><input type="checkbox" data-pick="${id}" ${picks.includes(id) ? "checked" : ""} ${r && !T() ? "disabled" : ""}><span><b>${n}</b><small>${r && !T() ? "After round 1 is paired" : w}</small></span></label>${extra[id] && picks.includes(id) ? `<div class="popt">${extra[id]()}</div>` : ""}`).join("")}`).join("")}</div>
-  ${pv ? `<div class="card"><h2>Preview</h2><div id="pprev" class="pprev"><p class="mute">Making it…</p></div></div>` : ""}
+  ${pv ? `<div class="card"><h2>Preview <button id="pvx" class="pvx">Hide</button></h2><div id="pprev" class="pprev"></div></div>` : ""}
   <div class="card papbar"><button data-pap="preview">👁 Preview</button><button class="main" data-pap="share">✉ Email</button><button data-pap="save">⬇ Save</button><button data-pap="print">🖨 Print</button></div>`;
 }
-async function showPreview() { pv = true; render(); const el = $("#pprev"); el.scrollIntoView({ block: "start", behavior: "smooth" }); try { await EM.loadCards(); await PP.preview(doc, picks, papOpt(), el); } catch (e) { el.innerHTML = `<p class="mute">${esc(e.message)}</p>`; } }
+// the preview stays open and follows every change; the old pictures stay up until the new ones are ready
+function makePreview() { clearTimeout(pvT); pvT = setTimeout(async () => { const el = pvEl; if (!el) return; if (!picks.length) { el.innerHTML = `<p class="mute">Nothing ticked yet.</p>`; return; } try { await EM.loadCards(); await PP.preview(doc, picks, papOpt(), el); } catch (e) { el.classList.remove("busy"); el.innerHTML = `<p class="mute">${esc(e.message)}</p>`; } }, 350); }
+function showPreview() { pv = true; if (!pvEl) { pvEl = document.createElement("div"); pvEl.id = "pprev"; pvEl.className = "pprev"; pvEl.innerHTML = `<p class="mute">Making it…</p>`; } render(); makePreview(); pvEl.parentElement.scrollIntoView({ block: "start", behavior: "smooth" }); }
+function redoPrint() { const y = scrollY; render(); scrollTo(0, y); if (pv) makePreview(); }
 const papOpt = () => { const k = keysOf(); return { viewerUrl: viewUrl(), arbUrl: k ? link({ t: doc.id, k: k.arb, r: "arb" }) : "", book: EM.book(doc), look: plook() }; };
 async function paper(b, how, ids) {
   const t = b.textContent; if (!ids.length) return toast("Tick at least one thing first"); b.disabled = true; b.textContent = "Making it…";
@@ -354,6 +365,7 @@ function linkList() {
   const dv = T() ? T().divs.map(d => d.name) : S().divs.map(d => d[0]);
   return [["📺 TV (open on the TV laptop)", link({ t: doc.id, k: k.tv, r: "tv" })], ["👨‍⚖️ Arbiters, all divisions", link({ t: doc.id, k: k.arb, r: "arb" })], ...dv.map((n, i) => ["🔒 " + n + " results only", link({ t: doc.id, k: k.arb, r: "arb", d: i })]), ["👪 Parents' page", viewUrl()]];
 }
+let invD = "", invs = [];
 function vShare() {
   const my = (JSON.parse(localStorage.getItem("ct_my") || "[]")).find(x => x.tid === doc.id), k = my ? my.keys : null;
   if (!k) return `<div class="card"><h2>Share links</h2><p class="mute">Links can only be made on a device that has your control link saved.</p></div>`;
@@ -362,6 +374,7 @@ function vShare() {
   const box = (title, url, note, qr) => `<div class="card"><h2>${title}</h2><p class="mute">${note}</p><div class="linkbox"><code>${esc(url)}</code><button data-copy="${esc(url)}">Copy</button></div>${qr ? `<div class="qr">${qrSvg(url)}</div>` : ""}</div>`;
   return `${sync.mode === "local" ? `<div class="warnbox">The cloud isn't connected yet, so these links only work on this device. They'll work everywhere once Firebase is set up.</div>` : ""}
     ${box("👨‍⚖️ Arbiters", L({ t: doc.id, k: k.arb, r: "arb" }), "Send this to your arbiters. It opens their results page; they pick their division. Works on any phone, no sign-in.")}
+    <div class="card"><h2>🎟 One-time arbiter code</h2><p class="mute">For one person. They open <b>${esc(tvAddr())}</b>, type the code, and see only this tournament. It works once, within 24 hours.</p><div class="pills wrapp opt" id="invd">${[["", "All divisions"], ...divs.map((n, i) => [i, n + " only"])].map(([v, n]) => `<button data-invd="${v}" class="${String(invD) === String(v) ? "on" : ""}">${String(invD) === String(v) ? "✓ " : ""}${esc(n)}</button>`).join("")}</div><button class="main" id="invgo" style="margin-top:12px">Make a code</button>${invs.map((x, i) => `<div class="invc"><b>${x.code.slice(0, 3)} ${x.code.slice(3)}</b><span class="mute">${esc(x.who)}</span><button data-invc="${i}">Cancel</button></div>`).join("")}</div>
     ${divs.map((n, i) => `<div class="linkbox"><span class="mute">${esc(n)} only</span><button data-copy="${esc(L({ t: doc.id, k: k.arb, r: "arb", d: i }))}">Copy</button></div>`).join("")}
     ${box("📺 TV", L({ t: doc.id, k: k.tv, r: "tv" }), "Open on the laptop connected to the TV or projector, then full screen (F11, or F in the installed app).")}
     ${box("👪 Parents and players", viewUrl(), "View-only pairings, standings and every player's games, first names and last initials. Put the QR on the TV and the welcome sign.", true)}
@@ -416,11 +429,12 @@ function bind() {
   on("emsave", () => { s.cards[EM.cardId(emI)] = $("#emt").value.trim(); emEdit = false; commit("emcee card", emI); }); on("emreset", () => { delete s.cards[EM.cardId(emI)]; emEdit = false; commit("emcee card reset", emI); });
   $$("[data-emd]").forEach(i => i.onchange = () => { s.emcee[i.dataset.emd] = i.value.trim(); commit("emcee details", i.dataset.emd); }); 
   [["empdf", "share"], ["emsavepdf", "save"], ["emprint", "print"]].forEach(([id, how]) => on(id, e => paper(e.target, how, ["emcee"])));
-  $$("[data-pap]").forEach(b => b.onclick = () => b.dataset.pap === "preview" ? (picks.length ? showPreview() : toast("Tick at least one thing first")) : paper(b, b.dataset.pap, picks)); $$("[data-pick]").forEach(c => c.onchange = () => { picks = c.checked ? [...picks, c.dataset.pick] : picks.filter(x => x !== c.dataset.pick); pv = false; render(); });
-  $$("[data-po]").forEach(b => b.onclick = () => { const k = b.dataset.po, v = b.dataset.pv, L = plook()[k]; if (Array.isArray(L)) { const n = L.includes(v) ? L.filter(x => x !== v) : [...L, v]; if (n.length) setPlook({ [k]: n }); } else setPlook({ [k]: k === "per" ? +v : v }); const y = scrollY; if (pv && k === "style") return showPreview(); pv = false; render(); scrollTo(0, y); });
-  on("pcount", e => { setPlook({ count: Math.min(200, Math.max(0, +e.target.value || 0)) }); pv = false; }, "change");
-  $$("[data-pset]").forEach(b => b.onclick = () => { const k = b.dataset.pset; picks = k === "pack" ? PP.PACK.filter(x => T() || !["find", "sheets", "standings"].includes(x)) : k === "now" ? ["find", "sheets", "standings"] : k === "none" ? [] : k === "signs" ? ["welcome", "parents", "arbqr", "arrows", "quiet", "boards"] : ["checkin", "rules", "emcee", "tips"]; pv = false; render(); });
-  on("packgo", () => { picks = PP.PACK.filter(x => T() || !["find", "sheets", "standings"].includes(x)); go("print"); }); on("tvhere", showHere);
+  $$("[data-pap]").forEach(b => b.onclick = () => b.dataset.pap === "preview" ? (picks.length ? showPreview() : toast("Tick at least one thing first")) : paper(b, b.dataset.pap, picks)); $$("[data-pick]").forEach(c => c.onchange = () => { picks = c.checked ? [...picks, c.dataset.pick] : picks.filter(x => x !== c.dataset.pick); redoPrint(); });
+  $$("[data-po]").forEach(b => b.onclick = () => { const k = b.dataset.po, v = b.dataset.pv, L = plook()[k]; if (Array.isArray(L)) { const n = L.includes(v) ? L.filter(x => x !== v) : [...L, v]; if (n.length) setPlook({ [k]: n }); else toast("Keep at least one"); } else setPlook({ [k]: v }); redoPrint(); });
+  if (pv && $("#pprev") && pvEl && $("#pprev") !== pvEl) $("#pprev").replaceWith(pvEl); if ($("#pvx")) $("#pvx").onclick = () => { pv = false; pvEl = null; render(); }; if ($("#pcopies")) $("#pcopies").onchange = e => { setPlook({ copies: e.target.checked }); redoPrint(); };
+  on("pcount", e => { setPlook({ count: Math.min(200, Math.max(0, +e.target.value || 0)) }); if (pv) makePreview(); }, "change");
+  $$("[data-pset]").forEach(b => b.onclick = () => { const k = b.dataset.pset; picks = k === "pack" ? PP.PACK.filter(x => T() || !["pairings", "find", "sheets", "standings"].includes(x)) : k === "pre" ? [...PP.PRE] : k === "now" ? ["pairings", "find", "sheets", "standings"] : k === "none" ? [] : k === "signs" ? ["welcome", "parents", "arbqr", "arrows", "quiet", "boards"] : ["checkin", "rules", "emcee", "tips"]; redoPrint(); });
+  on("packgo", () => { picks = PP.PACK.filter(x => T() || !["pairings", "find", "sheets", "standings"].includes(x)); go("print"); }); on("tvhere", showHere);
   on("tvcode", e => { tvCode = e.target.value = e.target.value.toUpperCase(); }, "input"); on("tvcode", e => { if (e.key === "Enter") $("#tvgo").click(); }, "keydown");
   on("tvgo", async () => { const b = $("#tvgo"), k = keysOf(); b.disabled = true; b.textContent = "Connecting…"; try { const { sendToTv } = await import("./pair.js"); await sendToTv(tvCode, doc.id, k.tv); tvMsg = "TV connected. Use the TV tab to choose what it shows."; tvCode = ""; F.log("TV connected"); } catch (e) { tvMsg = "!" + e.message; } render(); });
   if (view === "nonet" && offOk === null) caches.keys().then(async ks => { const c = ks.find(k => k.startsWith("ct-")); offOk = !!(c && await (await caches.open(c)).match("js/director.js")); if (view === "nonet") render(); }).catch(() => {});
@@ -549,6 +563,9 @@ function bind() {
   on("clearres", async () => { if (await ask("Clear every result entered this round?", ["Clear them", "Cancel"]) !== 0) return; F.snapshot(doc, "Before clearing round " + T().round + " results"); clearRoundResults(); T().divs.forEach(d => d.rounds[T().round - 1]?.boards.forEach(x => { x.r = ""; x.at = Date.now(); })); T().final = false; commit("cleared results"); });
   // share
   $$("[data-copy]").forEach(b => b.onclick = () => { copyText(b.dataset.copy); F.log("copied link"); });
+  $$("[data-invd]").forEach(b => b.onclick = () => { invD = b.dataset.invd; const y = scrollY; render(); scrollTo(0, y); });
+  $$("[data-invc]").forEach(b => b.onclick = async () => { const x = invs.splice(+b.dataset.invc, 1)[0]; const y = scrollY; render(); scrollTo(0, y); await x.cancel(); toast("Code cancelled"); });
+  on("invgo", async () => { const b = $("#invgo"), k = keysOf() || JSON.parse(localStorage.getItem("ct_my")).find(x => x.tid === doc.id).keys; b.disabled = true; b.textContent = "Making it…"; try { const { makeInvite } = await import("./pair.js"), v = await makeInvite({ t: doc.id, k: k.arb, d: invD === "" ? null : +invD }); v.who = invD === "" ? "All divisions" : (T() ? T().divs.map(d => d.name) : S().divs.map(d => d[0]))[+invD] + " only"; invs.unshift(v); F.log("made an arbiter code", v.who); } catch (e) { toast(e.message); } const y = scrollY; render(); scrollTo(0, y); });
   on("rotate", async () => {
     if (await ask("Make new arbiter and TV links? The old ones stop working right away. You'll need to send the new arbiter link again.", ["Make new links", "Cancel"]) !== 0) return;
     const my = JSON.parse(localStorage.getItem("ct_my") || "[]"), m = my.find(x => x.tid === doc.id);

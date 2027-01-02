@@ -42,13 +42,14 @@ const openPack = async () => pack = pack || await (await fetch("data/puzzles.jso
 openPack().catch(() => {});
 // how many built-in ones this phone hasn't shown yet; null until the file is read
 export const left = level => { if (!pack) return null; const u = new Set(load().used); return pack[level].filter(x => !u.has(x[0])).length; };
-async function fromPack(level) {
-  const all = (await openPack())[level], s = load(), u = new Set(s.used); let L = all.filter(x => !u.has(x[0]));
+async function fromPack(level, avoid) {
+  const all = (await openPack())[level], s = load(), u = new Set(s.used); let L = all.filter(x => !u.has(x[0]) && !avoid.has(x[0]));
   if (!L.length) { const ids = new Set(all.map(x => x[0])); s.used = s.used.filter(x => !ids.has(x)); save(s); L = all; } // every one has been shown: start over
   const [id, fen, theme, mv] = L[Math.floor(Math.random() * L.length)]; return convert({ fen, puzzle: { id, solution: mv.split(" ") } }, theme, LEVELS.find(l => l[0] === level)[1]);
 }
-// the next puzzle never shown on this phone: a fresh one if there's stock, otherwise one from the built-in set. Never waits on the internet.
-export async function next(level) {
-  const s0 = load(); let p = (s0.pool[level] || []).shift(); if (p) save(s0); else p = await fromPack(level);
-  const s = load(); s.used.push(p.id); save(s); if (stock(level) < LOW) topUp(level); return p;
+// a puzzle to look at, never shown on a TV from this phone: a fresh one if there's stock, otherwise a built-in one. Looking doesn't use it up.
+export async function pick(level, avoid = new Set()) {
+  const p = (load().pool[level] || []).find(x => !avoid.has(x.id)) || await fromPack(level, avoid); if (stock(level) < LOW) topUp(level); return p;
 }
+// it went on the TV: don't offer it again
+export function use(p) { const s = load(); for (const l in s.pool) s.pool[l] = s.pool[l].filter(x => x.id !== p.id); if (!s.used.includes(p.id)) s.used.push(p.id); save(s); }

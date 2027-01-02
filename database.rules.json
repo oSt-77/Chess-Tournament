@@ -6,7 +6,7 @@
       "$tid": {
         "secret": {
           ".read": "auth != null && root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === data.child('owner').val()",
-          ".write": "auth != null && (!data.exists() || (root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === data.child('owner').val()))",
+          ".write": "auth != null && ((!data.exists() && ($tid.beginsWith('pair-') || !root.child('club').exists() || newData.child('club').val() === root.child('club').val())) || (root.child('t').child($tid).child('members').child(auth.uid).exists() && root.child('t').child($tid).child('members').child(auth.uid).val() === data.child('owner').val()))",
           ".validate": "newData.child('owner').isString() && newData.child('owner').val().length >= 16 && newData.child('arb').isString() && newData.child('arb').val().length >= 16 && newData.child('tv').isString() && newData.child('tv').val().length >= 16"
         },
         "members": {

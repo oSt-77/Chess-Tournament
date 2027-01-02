@@ -1,7 +1,9 @@
 {
- "version": "1.6.1",
+ "version": "1.7.0",
  "notes": [
-  "TV puzzles: 2,861 real Lichess puzzles built in, plus fresh ones when online. Never repeated, works offline",
-  "New knight icon with a clean black and white split"
+  "Print: one PDF for everything before the day, Hopkins lettering, new chess pieces, clean numbers, folding tents, seasonal looks, preview that stays open",
+  "TV: nothing cut off on smaller TV browsers, 12 new moving backgrounds, 3 seasonal themes",
+  "Choose puzzles on your phone before the TV shows them",
+  "See the parents' page in the app, and one-time codes for arbiters"
  ]
 }
