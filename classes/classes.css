@@ -20,3 +20,6 @@ nav.tabs.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 .add input:not([type=file]){margin-bottom:8px}textarea.note{min-height:80px;font:inherit;font-size:16px}.chk{display:flex;align-items:center;gap:8px;min-height:40px;color:var(--ink);font-size:15px}.chk input{width:20px;min-height:20px;flex:none}
 .lbl{font-weight:600;margin:14px 0 6px;color:var(--ink);font-size:15px}
 .card>h2+.spot,#phs .ph:first-child{border-top:0}.card>h2+.spot{margin-top:6px}
+#tvb{margin-left:auto;flex:none;min-height:40px;border:0;border-radius:12px;background:#0006;color:#fff;font-weight:600;font-size:14px;padding:0 12px;white-space:nowrap}#tvb.live{background:var(--gold);color:#1a1a1a}
+.gb svg{display:block;width:100%;height:auto}.gb{margin:8px auto}
+header .bg{pointer-events:none}header .hrow{position:relative;z-index:1}

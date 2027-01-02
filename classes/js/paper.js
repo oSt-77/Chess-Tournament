@@ -35,6 +35,15 @@ export async function scoreSheets({ school, rows, kids }) {
   return d.output("blob");
 }
 
+// the "Checkmates & Draws" sheet: page 1 keeps the coach's three columns, page 2 is a shorter one with circles
+export async function resultSlips() {
+  const d = new (await loadPdf())({ unit: "pt", format: "letter", compress: true }), rook = await png(svg({ d4: "r" }, { gray: true, coords: false }).replace(/<rect[^>]*>/g, "").replace(/viewBox="[^"]*"/, 'viewBox="137 182 45 45"')), T = (t, x, y, s, b, c = 20, o = {}) => { d.setFont("helvetica", b ? "bold" : "normal"); d.setFontSize(s); d.setTextColor(c); d.text(safe(t), x, y, o); }, line = (x, y, w) => { d.setDrawColor(60); d.setLineWidth(.9); d.line(x, y, x + w, y); };
+  const top = () => { [[36, 30], [530, 30], [36, 716], [530, 716]].forEach(([x, y]) => d.addImage(rook, "PNG", x, y, 46, 46, "rook", "FAST")); T("Checkmates & Draws", 306, 64, 30, 1, 20, { align: "center" }); T("Name", 60, 118, 13, 1); line(102, 120, 238); T("School", 364, 118, 13, 1); line(412, 120, 140); }, foot = () => { T("Wins", 128, 746, 13, 1); line(164, 748, 56); T("Draws", 240, 746, 13, 1); line(284, 748, 56); T("Points", 360, 746, 13, 1); line(406, 748, 56); };
+  const N = 10, y0 = 176, h = 53; top(); [["Player", 84], ["Opponent", 262], ["Winner", 430]].forEach(([t, x]) => T(t, x, 160, 13, 1)); for (let i = 0; i < N; i++) { const y = y0 + i * h + 32; T(i + 1, 70, y - 3, 12, 0, 110, { align: "right" }); line(84, y, 146); T("vs", 246, y - 3, 11, 0, 110, { align: "center" }); line(262, y, 146); line(430, y, 122); } foot();
+  d.addPage(); top(); [["I played against", 84], ["Circle one", 330], ["Points", 500]].forEach(([t, x]) => T(t, x, 160, 13, 1)); for (let i = 0; i < N; i++) { const y = y0 + i * h + 32; T(i + 1, 70, y - 3, 12, 0, 110, { align: "right" }); line(84, y, 220); [["Won", 346], ["Draw", 402], ["Lost", 458]].forEach(([t, x]) => T(t, x, y - 3, 14, 0, 40, { align: "center" })); line(500, y, 52); } foot();
+  return d.output("blob");
+}
+
 // ---------- reading a marked sheet: find the 4 black corner squares, then look for red in the 12 boxes ----------
 function solve(src, dst) { // perspective fit, page points -> picture pixels
   const A = []; src.forEach(([x, y], i) => { const [u, v] = dst[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]); });
