@@ -1,9 +1,7 @@
 {
- "version": "1.9.0",
+ "version": "1.9.1",
  "notes": [
-  "New Classes area: students, attendance, points, 16 lessons, puzzle sheets, parent reports and invoices",
-  "New Play area: rated puzzles, bots, openings, endings and a game review coach",
-  "Lessons on a TV: open Classes, tap TV, and type the code from the TV",
-  "Your tournaments work the same as before"
+  "New app icon: the knight with the gold line, sharper on tablets",
+  "Black and gold is now the main look. Change it any time in App look"
  ]
 }

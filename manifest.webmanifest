@@ -6,22 +6,48 @@
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#15181a",
- "theme_color": "#1f4d3a",
+ "background_color": "#0d0e0f",
+ "theme_color": "#17181a",
  "icons": [
   {
-   "src": "icons/knight2-192.png",
+   "src": "icons/knight8-192.png",
    "sizes": "192x192",
-   "type": "image/png"
+   "type": "image/png",
+   "purpose": "any"
   },
   {
-   "src": "icons/knight2-512.png",
-   "sizes": "512x512",
-   "type": "image/png"
+   "src": "icons/knight8-256.png",
+   "sizes": "256x256",
+   "type": "image/png",
+   "purpose": "any"
   },
   {
-   "src": "icons/knight2-mask.png",
+   "src": "icons/knight8-512.png",
    "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/knight8-1024.png",
+   "sizes": "1024x1024",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/knight8-mask-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icons/knight8-mask-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icons/knight8-mask-1024.png",
+   "sizes": "1024x1024",
    "type": "image/png",
    "purpose": "maskable"
   }

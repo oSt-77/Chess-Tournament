@@ -282,6 +282,9 @@ body.ref{font-size:24px}body.ref .bt button{min-height:72px;font-size:1em}body.r
 .saved button{border-color:var(--bg2);color:var(--bg2)}
 
 /* ---------- phone views ---------- */
+/* the remote takes its colors from the app's own look */
+html[data-app=dark] body.ph{--bg1:var(--a-bg);--bg2:var(--a-card);--ink:#f1f1ef;--mute:#a7a9ad;--panel:var(--a-card);--ln:var(--a-line);--acc:var(--a-gold);--gold:var(--a-gold);--on:#17140a;--w:#f7f7f5;--wt:#111;--k:#0b0b0b;--kt:#fff;--stripe:rgba(255,255,255,.06);background:var(--a-bg)}
+html[data-app=light] body.ph{--bg1:#f3f4f5;--bg2:#ffffff;--ink:#17181a;--mute:#5b5f66;--panel:#ffffff;--ln:rgba(20,22,26,.18);--on:#fff}
 body.ph #app{max-width:760px;margin:0 auto;padding-bottom:3em}
 .ph header{display:block;margin-bottom:.6em}.ph h1{margin:.2em 0 .1em;font-weight:800;font-size:1.6em}.ph h1 small{font-weight:400;font-size:.55em;color:var(--mute);margin-left:.5em}
 .tabs{display:flex;gap:.4em;flex-wrap:wrap;margin:.2em 0 .6em}.tabs a{color:var(--acc);font-weight:600;text-decoration:none;padding:.45em .9em;border-radius:2em;border:1px solid var(--ln);min-height:40px;display:inline-flex;align-items:center}.tabs a[aria-current=page]{background:var(--acc);color:var(--on)}
@@ -797,7 +800,8 @@ function remote(){const y=scrollY;remote0();const M=q("#main");M.insertAdjacentH
 /* which TV is connected, live */
 function tvBtn(){const c=q("#ctcon");if(c&&parent.CTTVS)c.innerHTML=parent.CTTVS()+`<em>${/tvs (on|off)/.test(c.innerHTML)?"Manage":"Connect"}</em>`;if(c&&parent.CTTVS)c.querySelector("em").textContent=c.querySelector(".tvs.none")?"Connect":"Manage"}
 window.onTvs=()=>{if(mode=="remote")tvBtn()};
-function remote0(){setTimeout(demoBox,0);document.body.className="ph";const y=scrollY;
+function appLook(){try{const P=parent.document.documentElement;if(parent===window||!parent.CTTVS)return;const c=parent.getComputedStyle(P),t=P.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"),R=document.documentElement,probe=k=>{const e=parent.document.createElement("i");e.style.cssText=`position:absolute;visibility:hidden;color:var(${k})`;parent.document.body.appendChild(e);const v=parent.getComputedStyle(e).color;e.remove();return v};R.dataset.app=t;for(const[k,v]of[["--a-bg","--bg"],["--a-card","--card"],["--a-line","--line"],["--a-gold","--gold"]])R.style.setProperty(k,probe(v))}catch(e){}}
+function remote0(){appLook();setTimeout(demoBox,0);document.body.className="ph";const y=scrollY;
  const b=(k,v,l,extra="")=>`<button aria-pressed="${TS[k]===v}" data-ts="${k}" data-tv='${esc(JSON.stringify(v))}' ${extra}>${l}</button>`;
  q("#hd").innerHTML=`${tabs()}<h1>TV remote<small>only you see this</small></h1>${parent.CTCONNECT?`<button id="ctcon"></button>`:""}`;{const c=q("#ctcon");if(c)c.onclick=()=>parent.CTCONNECT()}setTimeout(()=>{const p=q("#ctpar");if(p)p.onclick=()=>parent.CTPARENTS()},0);
  q("#main").innerHTML=quickHTML(b)+pickHTML()+`${fold("scr","All screens","every TV screen, auto rotate, awards look",`<div class="grid2">${V.map((v,i)=>b("view",v[0],`${i+1} · ${v[1]}`)).join("")}</div>
