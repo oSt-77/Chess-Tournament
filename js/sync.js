@@ -35,7 +35,7 @@ function cloud(tid, key) {
   async function connect() {
     try { F = await firebase(); } catch (e) { statusCb(); await Promise.race([wait(8000), new Promise(r => addEventListener("online", r, { once: true }))]); return connect(); }
     R = p => F.ref(F.db, p ? `${base}/${p}` : base);
-    F.onValue(F.ref(F.db, ".info/connected"), s => { api.online = !!s.val(); statusCb(); });
+    F.onValue(F.ref(F.db, ".info/connected"), s => { api.online = !!s.val(); if (api.online) api.starting = false; statusCb(); });
     api.uid = F.uid;
     try {
       const mk = LS.get(MAKE);
@@ -51,7 +51,7 @@ function cloud(tid, key) {
   // waits a few seconds for the internet, then goes on without it ("offline"); a wrong or switched-off link is refused
   const soon = () => Promise.race([first, wait(navigator.onLine === false ? 400 : 7000).then(() => "offline")]);
   const api = {
-    mode: "cloud", uid: null, online: false,
+    mode: "cloud", uid: null, online: false, starting: true,
     get pending() { return pending; },
     waiting: () => LS.get(OUT) || {},
     onStatus(cb) { statusCb = cb; },
@@ -65,7 +65,7 @@ function cloud(tid, key) {
     async rotate(keys) { if (!ready) throw new Error("This needs internet. Try again when you're connected."); await F.set(R("secret"), keys); await F.set(R(`members/${F.uid}`), keys.owner); },
     async secret() { if (await soon() === "offline") throw new Error("offline"); return (await F.get(R("secret"))).val(); }
   };
-  let started = false; const start = () => { started = true; connect(); };
+  let started = false; const start = () => { started = true; connect(); wait(navigator.onLine === false ? 300 : 6000).then(() => { api.starting = false; statusCb(); }); };
   return api;
 }
 

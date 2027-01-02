@@ -78,9 +78,9 @@ function watchResults() {
 const clearRoundResults = () => T() && sync.remove("results/" + T().round).catch(e => F.recordError("clearing results", e));
 function status() {
   const p = $("#sync"); if (!p) return;
-  const off = sync.mode === "cloud" && !sync.online;
+  const off = sync.mode === "cloud" && !sync.online && !sync.starting;
   p.className = "pill" + (sync.mode === "local" ? " off" : off ? " bad" : "");
-  p.innerHTML = `<i></i>${sync.mode === "local" ? "This device only" : off ? "Offline: saving here, will send" : sync.pending ? sync.pending + " sending" : "Live"}`;
+  p.innerHTML = `<i></i>${sync.mode === "local" ? "This device only" : off ? "Offline: saving here, will send" : sync.starting ? "Connecting…" : sync.pending ? sync.pending + " sending" : "Live"}`;
 }
 
 // ---------- render ----------

@@ -22,9 +22,9 @@ export function startArbiter({ sync, div, tid, onName = () => {} }) {
   sync.onStatus(() => status());
   function status() {
     const p = $("#sync"); if (!p) return;
-    const off = sync.mode === "cloud" && !sync.online;
+    const off = sync.mode === "cloud" && !sync.online && !sync.starting;
     p.className = "pill" + (off ? " bad" : "");
-    p.innerHTML = `<i></i>${off ? "No internet: results are saved, will send" : sync.pending ? sync.pending + " sending" : "Live"}`;
+    p.innerHTML = `<i></i>${off ? "No internet: results are saved, will send" : sync.starting ? "Connecting…" : sync.pending ? sync.pending + " sending" : "Live"}`;
   }
   function render() {
     status();

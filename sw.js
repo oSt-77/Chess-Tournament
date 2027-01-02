@@ -1,5 +1,5 @@
 // Offline support. Change VERSION on every update; the app then offers "Update ready" instead of switching mid-event.
-const VERSION = "ct-1.4.0";
+const VERSION = "ct-1.4.1";
 // the photo reader (vendor/ocr, 9 MB) and the PDF reader are saved the first time they are used
 const FILES = ["./", "index.html", "board.html", "results.html", "css/app.css", "firebase-config.js", "data/emcee.json",
   ...["app", "director", "views", "tv", "bridge", "core", "engine", "model", "sync", "ui", "parse", "failsafe", "emcee", "look", "sheet", "papers", "pair", "awake"].map(x => `js/${x}.js`),
