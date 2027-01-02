@@ -35,10 +35,13 @@ async def main():
         b=await a.get_attribute('[data-b2]','data-b2');await a.click(f'[data-b2="{b}"][data-r="B"]');await d.click('#nav [data-v=round]');await d.wait_for_timeout(700);print('live again, director got:',await d.get_attribute(f'#B_{b} .res .on','data-r'))
         # papers
         await d.click('#nav [data-v=more]');await d.click('[data-go=print]');await d.screenshot(path=OUT+'print.png',full_page=True)
-        for x in await d.locator('[data-pick]').all():
+        for i in range(await d.locator('[data-pick]').count()):
+            x=d.locator('[data-pick]').nth(i)
             if not await x.is_checked(): await x.check()
         async with d.expect_download() as dl: await d.click('[data-pap=save]')
         x=await dl.value;await x.save_as(OUT+'all.pdf');print(x.suggested_filename)
         await d.evaluate("window.print=()=>{window._p=document.querySelectorAll('#paper img').length};0");await d.click('[data-pap=print]');await d.wait_for_function('window._p>0',timeout=60000);print('print pages:',await d.evaluate('window._p'))
+        for ua,nm in [('Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.5) AppleWebKit/537.36 Chrome/85 TV Safari/537.36','samsung'),('Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/94 Safari/537.36','lg'),('Mozilla/5.0 (Linux; Android 11; AFTKA) Silk/120 like Chrome/120 Safari/537.36','firetv'),('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile Safari/537.36','phone')]:
+            cx=await br.new_context(user_agent=ua,viewport={'width':1280,'height':720});g=await cx.new_page();await g.goto(B);await g.wait_for_timeout(700);print(nm,'opens',g.url.replace(B,'/'));await cx.close()
         print('ERRORS:',errs);await br.close()
 asyncio.run(main())

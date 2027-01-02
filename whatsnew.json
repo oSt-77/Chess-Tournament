@@ -1,10 +1,9 @@
 {
- "version": "1.4.1",
+ "version": "1.5.0",
  "notes": [
-  "Connect a TV with a code, no laptop",
-  "Print and PDF: signs, QR codes, sheets and a no-internet pack",
-  "The app now opens and runs with no internet",
-  "Arbiters: paste a link, find it again on the home screen",
-  "New knight icon"
+  "Hopkins signs are back: QR, arrows, Games in progress, board numbers",
+  "7 looks for printouts, with a preview",
+  "Emcee script fits on one sheet",
+  "TVs: shorter address, or use any tablet as the TV"
  ]
 }
