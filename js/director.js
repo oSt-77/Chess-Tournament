@@ -23,12 +23,12 @@ const saveLocal = () => { try { localStorage.setItem("ct_doc_" + doc.id, JSON.st
 const pzHist = []; let pzAt = -1, pzBusy = false;
 window.CTPUZ = {
   levels: PZL.LEVELS.map(l => [l[0], l[1]]),
-  note: l => { const n = PZL.stock(l); return n ? `Fresh from Lichess, never repeated on this phone. ${n} more saved for offline.` : navigator.onLine === false ? "Offline with none saved, so these are the built-in puzzles." : "Getting fresh puzzles from Lichess…"; },
+  note: l => { const n = PZL.stock(l), m = PZL.left(l); return `Real Lichess puzzles, never repeated on this phone. ${[n ? n + " fresh ones ready" : "", m === null ? "" : m.toLocaleString() + " more built in"].filter(Boolean).join(", ")}${n || m !== null ? ". " : ""}Works offline too.`; },
   async get(dir, level) {
     if (pzBusy) return; const l = level || tv.pzl || "easy"; if (dir < 0) { if (pzAt > 0) saveTv({ ...tv, pzd: pzHist[--pzAt], pzA: false }); else toast("That's the first one"); return; }
     if (!level && pzAt < pzHist.length - 1) return saveTv({ ...tv, pzd: pzHist[++pzAt], pzA: false });
-    pzBusy = true; if (!PZL.stock(l)) toast("Getting a fresh puzzle…"); let p = null; try { p = await PZL.next(l); } catch (e) { F.log("puzzle failed", e.message); } pzBusy = false;
-    if (p) { pzHist.push(p); pzAt = pzHist.length - 1; saveTv({ ...tv, pzl: l, pzd: p, pzA: false }); } else { toast("Couldn't reach Lichess. Showing a built-in puzzle."); saveTv({ ...tv, pzl: l, pzd: null, pz: ((tv.pz || 0) + 1) % 13, pzA: false }); }
+    pzBusy = true; let p = null; try { p = await PZL.next(l); } catch (e) { F.log("puzzle failed", e.message); } pzBusy = false;
+    if (p) { pzHist.push(p); pzAt = pzHist.length - 1; saveTv({ ...tv, pzl: l, pzd: p, pzA: false }); } else {  saveTv({ ...tv, pzl: l, pzd: null, pz: ((tv.pz || 0) + 1) % 13, pzA: false }); }
   }
 };
 window.CTCONNECT = () => { tvMsg = ""; go("tvc"); };

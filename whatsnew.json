@@ -1,7 +1,7 @@
 {
- "version": "1.6.0",
+ "version": "1.6.1",
  "notes": [
-  "TV puzzles: fresh ones from Lichess, 4 levels, never repeated",
+  "TV puzzles: 2,861 real Lichess puzzles built in, plus fresh ones when online. Never repeated, works offline",
   "New knight icon with a clean black and white split"
  ]
 }

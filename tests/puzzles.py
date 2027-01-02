@@ -8,7 +8,7 @@ async def main():
     br=await p.chromium.launch();c=await br.new_context(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,service_workers='block');c.set_default_timeout(9000);await c.route("https://fonts.g*/**",lambda r:r.abort());n=[0];calls=[];down=[False]
     async def li(r):
       calls.append(r.request.url)
-      if down[0]: return await r.abort()
+      if down[0]: return await r.fulfill(status=429,body='')
       L=[]
       for i in range(6): n[0]+=1;L.append({"game":{"pgn":PG},"puzzle":{"id":f"P{n[0]}","solution":["c7g7"]}})
       await r.fulfill(json={"puzzles":L},headers={"Access-Control-Allow-Origin":"*"})
@@ -21,5 +21,7 @@ async def main():
     print('shown',seen,'all different',len(set(seen))==len(seen));a=await cur();await f.locator('[data-pzm="-1"]').click();await d.wait_for_timeout(300);print('prev works',await cur()==seen[-1],'| requests:',len(calls))
     await f.locator('[data-pzl=beginner]').click();await d.wait_for_timeout(1500);await f.locator('[data-pzm=a]').click();await d.wait_for_timeout(400);await d.screenshot(path='/tmp/shots/pzr.png')
     await f.locator('.tabs a[href="#demo"]').click();await d.set_viewport_size({'width':1280,'height':800});await d.wait_for_timeout(1200);await d.screenshot(path='/tmp/shots/pz.png')
-    down[0]=True;await d.evaluate("localStorage.removeItem('ct_pz')");await d.evaluate("CTPUZ.get(1,'hard')");await d.wait_for_timeout(2500);print('no Lichess, falls back to:',await cur());print('ERR',errs);await br.close()
+    down[0]=True;await d.evaluate("localStorage.removeItem('ct_pz')");await d.evaluate("CTPUZ.get(1,'hard')");await d.wait_for_timeout(2500);k=[]
+    for i in range(25): await d.evaluate("CTPUZ.get(1,'hard')");await d.wait_for_timeout(60);k.append(await cur())
+    print('Lichess says stop: built-in set, all different',len(set(k))==25,k[:4],'| requests after:',len(calls));print(await d.evaluate("CTPUZ.note('hard')"));print('ERR',errs);await br.close()
 asyncio.run(main())
